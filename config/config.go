@@ -80,6 +80,8 @@ type ConfigSchema struct {
 	// Square
 	SquareWebhookSignatureKey    string
 	SquareWebhookNotificationURL string
+	// Brevo
+	BrevoAPIKey string
 
 	// Google
 	GoogleApi          string
@@ -147,6 +149,7 @@ func LoadConfig() (ConfigSchema, error) {
 		StripeEndpointSecret:         os.Getenv("STRIPE_ENDPOINT_SECRET"),
 		SquareWebhookSignatureKey:    os.Getenv("SQUARE_WEBHOOK_SIGNATURE_KEY"),
 		SquareWebhookNotificationURL: os.Getenv("SQUARE_WEBHOOK_NOTIFICATION_URL"),
+		BrevoAPIKey:                  os.Getenv("BREVO_API_KEY"),
 
 		GoogleApi:          os.Getenv("GOOGLE_API"),
 		GoogleClientId:     os.Getenv("GOOGLE_CLIENT_ID"),

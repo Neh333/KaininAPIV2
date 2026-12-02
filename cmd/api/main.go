@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/neh333/KaininAPIV2/config"
+	brevohandler "github.com/neh333/KaininAPIV2/internal/transport/http/brevo"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/resources"
 	squarehandler "github.com/neh333/KaininAPIV2/internal/transport/http/square"
 	"github.com/sirupsen/logrus"
@@ -86,6 +87,7 @@ func main() {
 		serverConfig.SquareWebhookSignatureKey,
 		serverConfig.SquareWebhookNotificationURL,
 	)
+	brevohandler.RegisterRoutes(router, serverConfig.BrevoAPIKey)
 
 	port := serverConfig.Port
 	if port == "" {

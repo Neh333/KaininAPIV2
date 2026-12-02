@@ -79,6 +79,7 @@ Create `.env` from `.env.example`. Minimum keys to boot:
 - **SuperTokens (optional)**: `SUPERTOKENS_API_KEY`, `SUPERTOKENS_API_BASE_PATH`, `SUPERTOKENS_WEBSITE_BASE_PATH`
 - **Square webhook (optional)**: `SQUARE_WEBHOOK_SIGNATURE_KEY`, `SQUARE_WEBHOOK_NOTIFICATION_URL`
 - **Square customer addresses**: `SQUARE_TOKEN` (server-side Square access token)
+- **Brevo newsletter (optional)**: `BREVO_API_KEY`
 - **Database**: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`
 - **RabbitMQ (optional)**:
   - `RABBITMQ_ENABLED` (`true|false`)
@@ -121,6 +122,10 @@ Configure `SQUARE_WEBHOOK_SIGNATURE_KEY` and `SQUARE_WEBHOOK_NOTIFICATION_URL` f
 ### Account shipping address
 
 The authenticated endpoints `GET` and `PUT /api/account/shipping-address` read and update the signed-in user's default address in the Square Customer API. Set `SQUARE_TOKEN` in the API process environment; never expose it to the browser. Before deploying, apply `internal/migrations/sqlserver/20261126_add_square_customer_id.sql` to the API's SQL Server database. The API stores the Square customer ID on the app user and uses the app `UserID` as Square's `reference_id` when linking an existing profile. Order-specific shipping destinations should still be stored with each order.
+
+### Brevo newsletter
+
+Set `BREVO_API_KEY` on the API process. `POST /api/brevo/subscribe?email=...` adds the contact to Brevo list `4`, and `POST /api/brevo/unsubscribe?email=...` removes it from that list. `GET /api/brevo/verified` is reserved for a future implementation and currently returns `501 Not Implemented`.
 
 ## Project layout (high level)
 

@@ -115,7 +115,7 @@ type User struct {
 // NullString is a helper wrapper around sql.NullString that handles the null case of the value when marshalling to JSON.
 type NullString sql.NullString
 
-// Scan implements the sql.Scanner interface so database/sql (and sqlx) can scan NULLs and strings into this type.
+// Scan implements the sql.Scanner interface so database/sql can scan NULLs and strings into this type.
 func (ns *NullString) Scan(value any) error {
 	var s sql.NullString
 	if err := s.Scan(value); err != nil {
@@ -158,7 +158,7 @@ func (ns *NullString) UnmarshalJSON(b []byte) error {
 // NullInt64 is a helper wrapper around sql.NullInt64 that handles the null case of the value when marshalling to JSON.
 type NullInt64 sql.NullInt64
 
-// Scan implements the sql.Scanner interface so database/sql (and sqlx) can scan NULLs and integers into this type.
+// Scan implements the sql.Scanner interface so database/sql can scan NULLs and integers into this type.
 func (ni *NullInt64) Scan(value any) error {
 	var i sql.NullInt64
 	if err := i.Scan(value); err != nil {

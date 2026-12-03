@@ -7,14 +7,11 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets v1.5.1
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/golang-migrate/migrate v3.5.4+incompatible
-	github.com/jmoiron/sqlx v1.4.0
 	github.com/joho/godotenv v1.5.1
 	github.com/rabbitmq/amqp091-go v1.10.0
 	github.com/sirupsen/logrus v1.9.3
 	github.com/supertokens/supertokens-golang v0.26.1
 	github.com/unrolled/render v1.7.0
-	github.com/unrolled/secure v1.17.0
 	golang.org/x/crypto v0.59.0
 	gorm.io/driver/sqlserver v1.6.4
 	gorm.io/gen v0.3.29
@@ -41,7 +38,6 @@ require (
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
-	github.com/lib/pq v1.10.9 // indirect
 	github.com/microsoft/go-mssqldb v1.12.0 // indirect
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect
@@ -63,7 +59,6 @@ require (
 )
 
 require (
-	github.com/go-chi/cors v1.2.2
 	github.com/square/square-go-sdk/v5 v5.1.0
 	golang.org/x/sys v0.50.0 // indirect
 )

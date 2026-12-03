@@ -5,6 +5,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/neh333/KaininAPIV2/internal/model"
+	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	"gorm.io/gorm"
 )
 
@@ -12,6 +13,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	registerResource(api, db, resourceSpec[model.Bag, BagRequest, BagResponse]{
 		name:        "bags",
 		path:        "/api/bags",
+		repository:  repositories.NewBagRepository(db),
 		parseID:     parseInt64ID,
 		readAccess:  ownerAccess,
 		writeAccess: ownerAccess,
@@ -28,6 +30,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	registerResource(api, db, resourceSpec[model.BagItem, BagItemRequest, BagItemResponse]{
 		name:        "bag-items",
 		path:        "/api/bag-items",
+		repository:  repositories.NewBagItemRepository(db),
 		parseID:     parseInt64ID,
 		readAccess:  ownerAccess,
 		writeAccess: ownerAccess,
@@ -50,6 +53,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	registerResource(api, db, resourceSpec[model.OptionType, OptionTypeRequest, OptionTypeResponse]{
 		name:         "option-types",
 		path:         "/api/option-types",
+		repository:   repositories.NewOptionTypeRepository(db),
 		parseID:      parseInt64ID,
 		readAccess:   publicAccess,
 		writeAccess:  adminAccess,
@@ -62,6 +66,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	registerResource(api, db, resourceSpec[model.OptionValue, OptionValueRequest, OptionValueResponse]{
+		repository:   repositories.NewOptionValueRepository(db),
 		name:         "option-values",
 		path:         "/api/option-values",
 		parseID:      parseInt64ID,
@@ -76,6 +81,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	registerResource(api, db, resourceSpec[model.Order, OrderRequest, OrderResponse]{
+		repository:   repositories.NewOrderRepository(db),
 		name:         "orders",
 		path:         "/api/orders",
 		parseID:      parseInt64ID,
@@ -91,6 +97,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	registerResource(api, db, resourceSpec[model.OrderItem, OrderItemRequest, OrderItemResponse]{
+		repository:   repositories.NewOrderItemRepository(db),
 		name:         "order-items",
 		path:         "/api/order-items",
 		parseID:      parseInt64ID,
@@ -106,6 +113,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	registerResource(api, db, resourceSpec[model.OrderStatus, OrderStatusRequest, OrderStatusResponse]{
+		repository:   repositories.NewOrderStatusRepository(db),
 		name:         "order-statuses",
 		path:         "/api/order-statuses",
 		parseID:      parseInt64ID,
@@ -120,6 +128,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	registerResource(api, db, resourceSpec[model.ProductOption, ProductOptionRequest, ProductOptionResponse]{
+		repository:   repositories.NewProductOptionRepository(db),
 		name:         "product-options",
 		path:         "/api/product-options",
 		parseID:      parseInt64ID,
@@ -134,6 +143,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	registerResource(api, db, resourceSpec[model.Product, ProductRequest, ProductResponse]{
+		repository:   repositories.NewProductRepository(db),
 		name:         "products",
 		path:         "/api/products",
 		parseID:      parseInt64ID,
@@ -148,6 +158,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	registerResource(api, db, resourceSpec[model.ProductVariation, ProductVariationRequest, ProductVariationResponse]{
+		repository:  repositories.NewProductVariationRepository(db),
 		name:        "product-variations",
 		path:        "/api/product-variations",
 		parseID:     parseInt64ID,
@@ -164,6 +175,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	registerResource(api, db, resourceSpec[model.Role, RoleRequest, RoleResponse]{
+		repository:   repositories.NewRoleRepository(db),
 		name:         "roles",
 		path:         "/api/roles",
 		parseID:      parseInt64ID,
@@ -178,6 +190,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	registerResource(api, db, resourceSpec[model.NewsletterSubscription, NewsletterSubscriptionRequest, NewsletterSubscriptionResponse]{
+		repository:  repositories.NewNewsletterSubscriptionRepository(db),
 		name:        "newsletter-subscriptions",
 		path:        "/api/newsletter-subscriptions",
 		parseID:     parseStringID,

@@ -39,13 +39,6 @@ type ConfigSchema struct {
 	SupertokensAPIBasePath   string
 	SupertokensWebBasePath   string
 
-	// Database
-	DbHost     string
-	DbPort     string
-	DbName     string
-	DbUser     string
-	DbPassword string
-
 	// RabbitMQ
 	RabbitMQEnabled  bool
 	RabbitMQURL      string
@@ -119,12 +112,6 @@ func LoadConfig() (ConfigSchema, error) {
 		SupertokensWebBasePath:   os.Getenv("SUPERTOKENS_WEBSITE_BASE_PATH"),
 
 		AllowedOrigins: utils.ParseCsvLine(os.Getenv("ALLOWED_ORIGINS")),
-
-		DbHost:     os.Getenv("DB_HOST"),
-		DbPort:     os.Getenv("DB_PORT"),
-		DbName:     os.Getenv("DB_NAME"),
-		DbUser:     os.Getenv("DB_USER"),
-		DbPassword: os.Getenv("DB_PASSWORD"),
 
 		RabbitMQEnabled:  strings.ToLower(os.Getenv("RABBITMQ_ENABLED")) == "true",
 		RabbitMQURL:      os.Getenv("RABBITMQ_URL"),

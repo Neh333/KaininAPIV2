@@ -1,0 +1,128 @@
+package repositories
+
+import (
+	"context"
+
+	"github.com/neh333/KaininAPIV2/internal/model"
+	"gorm.io/gorm"
+)
+
+type BagRepository struct {
+	*CrudRepository[model.Bag]
+}
+
+func NewBagRepository(db *gorm.DB) *BagRepository {
+	return &BagRepository{CrudRepository: NewCrudRepository[model.Bag](db)}
+}
+
+type BagItemRepository struct {
+	*CrudRepository[model.BagItem]
+}
+
+func NewBagItemRepository(db *gorm.DB) *BagItemRepository {
+	return &BagItemRepository{CrudRepository: NewCrudRepository[model.BagItem](db)}
+}
+
+type LoginMethodRepository struct {
+	*CrudRepository[model.LoginMethod]
+}
+
+func NewLoginMethodRepository(db *gorm.DB) *LoginMethodRepository {
+	return &LoginMethodRepository{CrudRepository: NewCrudRepository[model.LoginMethod](db)}
+}
+
+type NewsletterSubscriptionRepository struct {
+	*CrudRepository[model.NewsletterSubscription]
+}
+
+func NewNewsletterSubscriptionRepository(db *gorm.DB) *NewsletterSubscriptionRepository {
+	return &NewsletterSubscriptionRepository{
+		CrudRepository: NewCrudRepository[model.NewsletterSubscription](db),
+	}
+}
+
+type OptionTypeRepository struct {
+	*CrudRepository[model.OptionType]
+}
+
+func NewOptionTypeRepository(db *gorm.DB) *OptionTypeRepository {
+	return &OptionTypeRepository{CrudRepository: NewCrudRepository[model.OptionType](db)}
+}
+
+type OptionValueRepository struct {
+	*CrudRepository[model.OptionValue]
+}
+
+func NewOptionValueRepository(db *gorm.DB) *OptionValueRepository {
+	return &OptionValueRepository{CrudRepository: NewCrudRepository[model.OptionValue](db)}
+}
+
+type OrderRepository struct {
+	*CrudRepository[model.Order]
+}
+
+func NewOrderRepository(db *gorm.DB) *OrderRepository {
+	return &OrderRepository{CrudRepository: NewCrudRepository[model.Order](db)}
+}
+
+type OrderItemRepository struct {
+	*CrudRepository[model.OrderItem]
+}
+
+func NewOrderItemRepository(db *gorm.DB) *OrderItemRepository {
+	return &OrderItemRepository{CrudRepository: NewCrudRepository[model.OrderItem](db)}
+}
+
+type OrderStatusRepository struct {
+	*CrudRepository[model.OrderStatus]
+}
+
+func NewOrderStatusRepository(db *gorm.DB) *OrderStatusRepository {
+	return &OrderStatusRepository{CrudRepository: NewCrudRepository[model.OrderStatus](db)}
+}
+
+type ProductRepository struct {
+	*CrudRepository[model.Product]
+}
+
+func NewProductRepository(db *gorm.DB) *ProductRepository {
+	return &ProductRepository{CrudRepository: NewCrudRepository[model.Product](db)}
+}
+
+type ProductOptionRepository struct {
+	*CrudRepository[model.ProductOption]
+}
+
+func NewProductOptionRepository(db *gorm.DB) *ProductOptionRepository {
+	return &ProductOptionRepository{CrudRepository: NewCrudRepository[model.ProductOption](db)}
+}
+
+type ProductVariationRepository struct {
+	*CrudRepository[model.ProductVariation]
+}
+
+func NewProductVariationRepository(db *gorm.DB) *ProductVariationRepository {
+	return &ProductVariationRepository{CrudRepository: NewCrudRepository[model.ProductVariation](db)}
+}
+
+type RoleRepository struct {
+	*CrudRepository[model.Role]
+}
+
+func NewRoleRepository(db *gorm.DB) *RoleRepository {
+	return &RoleRepository{CrudRepository: NewCrudRepository[model.Role](db)}
+}
+
+type UserRepository struct {
+	*CrudRepository[model.User]
+}
+
+func NewUserRepository(db *gorm.DB) *UserRepository {
+	return &UserRepository{CrudRepository: NewCrudRepository[model.User](db)}
+}
+
+func (r *UserRepository) FindBySuperTokensUserID(ctx context.Context, userID string) (model.User, error) {
+	var user model.User
+	err := r.db.WithContext(ctx).Where("supertokens_user_id = ?", userID).Take(&user).Error
+	return user, err
+}

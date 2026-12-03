@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/neh333/KaininAPIV2/config"
 	brevohandler "github.com/neh333/KaininAPIV2/internal/transport/http/brevo"
+	checkouthandler "github.com/neh333/KaininAPIV2/internal/transport/http/checkout"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/resources"
 	squarehandler "github.com/neh333/KaininAPIV2/internal/transport/http/square"
 	"github.com/sirupsen/logrus"
@@ -69,6 +70,11 @@ func main() {
 	if err != nil {
 		logrus.WithError(err).Fatal("Failed to connect to SQL Server")
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		logrus.WithError(err).Fatal("Failed to access the SQL Server connection pool")
+	}
+	defer sqlDB.Close()
 	logrus.Info("Successfully connected to SQL Server")
 
 	router := chi.NewRouter()
@@ -87,6 +93,7 @@ func main() {
 		serverConfig.SquareWebhookSignatureKey,
 		serverConfig.SquareWebhookNotificationURL,
 	)
+	checkouthandler.RegisterRoutes(router, db)
 	brevohandler.RegisterRoutes(router, serverConfig.BrevoAPIKey)
 
 	port := serverConfig.Port

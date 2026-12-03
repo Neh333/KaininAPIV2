@@ -28,6 +28,7 @@ const (
 type resourceSpec[T any, Request any, Response any] struct {
 	name         string
 	path         string
+	repository   repositories.ResourceRepository[T]
 	parseID      func(string) (any, error)
 	readAccess   accessLevel
 	writeAccess  accessLevel
@@ -83,10 +84,8 @@ func currentUser(ctx context.Context, db *gorm.DB) (model.User, error) {
 		return model.User{}, huma.Error401Unauthorized("Authentication required")
 	}
 
-	var user model.User
-	err := db.WithContext(ctx).
-		Where("supertokens_user_id = ?", sessionContainer.GetUserID()).
-		Take(&user).Error
+	user, err := repositories.NewUserRepository(db).
+		FindBySuperTokensUserID(ctx, sessionContainer.GetUserID())
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		user, err = provisionApplicationUser(ctx, db, sessionContainer.GetUserID())
 		if err != nil {
@@ -133,13 +132,11 @@ func provisionApplicationUser(ctx context.Context, db *gorm.DB, supertokensUserI
 		SignupMethod:      signupMethod,
 		SupertokensUserID: supertokensUserID,
 	}
-	if err := db.WithContext(ctx).Create(&user).Error; err != nil {
+	userRepository := repositories.NewUserRepository(db)
+	if err := userRepository.Create(ctx, &user); err != nil {
 		// If another request provisioned this identity concurrently, return that
 		// row. Do not attach by email: that would silently merge identities.
-		var existing model.User
-		lookupErr := db.WithContext(ctx).
-			Where("supertokens_user_id = ?", supertokensUserID).
-			Take(&existing).Error
+		existing, lookupErr := userRepository.FindBySuperTokensUserID(ctx, supertokensUserID)
 		if lookupErr == nil {
 			return existing, nil
 		}
@@ -187,8 +184,30 @@ func parseStringID(value string) (any, error) {
 	return value, nil
 }
 
-func registerResource[T any, Request any, Response any](api huma.API, db *gorm.DB, spec resourceSpec[T, Request, Response]) {
-	store := repositories.NewCrudService[T](db)
+type resourceHandler[T any, Request any, Response any] struct {
+	db   *gorm.DB
+	spec resourceSpec[T, Request, Response]
+}
+
+func newResourceHandler[T any, Request any, Response any](
+	db *gorm.DB,
+	spec resourceSpec[T, Request, Response],
+) *resourceHandler[T, Request, Response] {
+	return &resourceHandler[T, Request, Response]{db: db, spec: spec}
+}
+
+func registerResource[T any, Request any, Response any](
+	api huma.API,
+	db *gorm.DB,
+	spec resourceSpec[T, Request, Response],
+) {
+	newResourceHandler(db, spec).RegisterRoutes(api)
+}
+
+func (h *resourceHandler[T, Request, Response]) RegisterRoutes(api huma.API) {
+	db := h.db
+	spec := h.spec
+	store := spec.repository
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-" + spec.name,
@@ -410,7 +429,7 @@ func profileRoutes(api huma.API, db *gorm.DB) {
 		if len(updates) == 0 {
 			return nil, huma.Error400BadRequest("At least one profile field must be provided")
 		}
-		userStore := repositories.NewCrudService[model.User](db)
+		userStore := repositories.NewUserRepository(db)
 		rowsAffected, err := userStore.UpdateFieldsScoped(ctx, user.UserID, updates, nil)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Could not update the current user", err)

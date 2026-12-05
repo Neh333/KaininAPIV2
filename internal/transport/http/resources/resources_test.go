@@ -91,12 +91,12 @@ func TestOrderDTOPropertiesMatchFrontendModels(t *testing.T) {
 				Amount:        12.5,
 			}),
 			properties: []string{
-				"OrderId",
-				"CustomerId",
-				"OrderStatusId",
-				"ExpectedArrivalDate",
-				"OrderDate",
-				"Amount",
+				"orderId",
+				"customerId",
+				"orderStatusId",
+				"expectedArrivalDate",
+				"orderDate",
+				"amount",
 			},
 		},
 		{
@@ -107,11 +107,11 @@ func TestOrderDTOPropertiesMatchFrontendModels(t *testing.T) {
 				Amount:        12.5,
 			},
 			properties: []string{
-				"CustomerId",
-				"OrderStatusId",
-				"ExpectedArrivalDate",
-				"OrderDate",
-				"Amount",
+				"customerId",
+				"orderStatusId",
+				"expectedArrivalDate",
+				"orderDate",
+				"amount",
 			},
 		},
 		{
@@ -121,7 +121,7 @@ func TestOrderDTOPropertiesMatchFrontendModels(t *testing.T) {
 				OrderStatusName: "Pending",
 				Description:     "Awaiting processing",
 			}),
-			properties: []string{"OrderStatusId", "OrderStatusName", "Description"},
+			properties: []string{"orderStatusId", "orderStatusName", "description"},
 		},
 		{
 			name: "order status request",
@@ -129,7 +129,7 @@ func TestOrderDTOPropertiesMatchFrontendModels(t *testing.T) {
 				OrderStatusName: "Pending",
 				Description:     "Awaiting processing",
 			},
-			properties: []string{"OrderStatusName", "Description"},
+			properties: []string{"orderStatusName", "description"},
 		},
 	}
 

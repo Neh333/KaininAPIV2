@@ -81,31 +81,31 @@ type OrderItemResponse struct {
 }
 
 type OrderRequest struct {
-	CustomerID          int64     `json:"CustomerId"`
-	OrderStatusID       int64     `json:"OrderStatusId"`
-	ExpectedArrivalDate time.Time `json:"ExpectedArrivalDate"`
-	OrderDate           time.Time `json:"OrderDate"`
-	Amount              float64   `json:"Amount"`
+	CustomerID          int64     `json:"customerId"`
+	OrderStatusID       int64     `json:"orderStatusId"`
+	ExpectedArrivalDate time.Time `json:"expectedArrivalDate"`
+	OrderDate           time.Time `json:"orderDate"`
+	Amount              float64   `json:"amount"`
 }
 
 type OrderResponse struct {
-	OrderID             int64     `json:"OrderId"`
-	CustomerID          int64     `json:"CustomerId"`
-	OrderStatusID       int64     `json:"OrderStatusId"`
-	ExpectedArrivalDate time.Time `json:"ExpectedArrivalDate"`
-	OrderDate           time.Time `json:"OrderDate"`
-	Amount              float64   `json:"Amount"`
+	OrderID             int64     `json:"orderId"`
+	CustomerID          int64     `json:"customerId"`
+	OrderStatusID       int64     `json:"orderStatusId"`
+	ExpectedArrivalDate time.Time `json:"expectedArrivalDate"`
+	OrderDate           time.Time `json:"orderDate"`
+	Amount              float64   `json:"amount"`
 }
 
 type OrderStatusRequest struct {
-	OrderStatusName string `json:"OrderStatusName"`
-	Description     string `json:"Description"`
+	OrderStatusName string `json:"orderStatusName"`
+	Description     string `json:"description"`
 }
 
 type OrderStatusResponse struct {
-	OrderStatusID   int64  `json:"OrderStatusId"`
-	OrderStatusName string `json:"OrderStatusName"`
-	Description     string `json:"Description"`
+	OrderStatusID   int64  `json:"orderStatusId"`
+	OrderStatusName string `json:"orderStatusName"`
+	Description     string `json:"description"`
 }
 
 type ProductOptionRequest struct {

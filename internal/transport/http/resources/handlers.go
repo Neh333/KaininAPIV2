@@ -74,6 +74,10 @@ type listOutput[D any] struct {
 	Body listBody[D]
 }
 
+type loginMethodsOutput struct {
+	Body []LoginMethodResponse
+}
+
 type emptyOutput struct {
 	Status int
 }
@@ -442,5 +446,30 @@ func profileRoutes(api huma.API, db *gorm.DB) {
 			return nil, huma.Error500InternalServerError("Could not reload the current user", err)
 		}
 		return &itemOutput[UserResponse]{Body: userResponse(user)}, nil
+	})
+}
+
+func loginMethodRoutes(api huma.API, repository *repositories.LoginMethodRepository) {
+	huma.Register(api, huma.Operation{
+		OperationID: "list-current-user-login-methods",
+		Method:      "GET",
+		Path:        "/api/login-methods/me",
+		Summary:     "List the current user's sign-in methods",
+	}, func(ctx context.Context, _ *struct{}) (*loginMethodsOutput, error) {
+		sessionContainer := session.GetSessionFromRequestContext(ctx)
+		if sessionContainer == nil {
+			return nil, huma.Error401Unauthorized("Authentication required")
+		}
+
+		methods, err := repository.FindBySuperTokensUserID(ctx, sessionContainer.GetUserID())
+		if err != nil {
+			return nil, huma.Error500InternalServerError("Could not load the current user's sign-in methods", err)
+		}
+
+		responses := make([]LoginMethodResponse, 0, len(methods))
+		for _, method := range methods {
+			responses = append(responses, loginMethodResponse(method))
+		}
+		return &loginMethodsOutput{Body: responses}, nil
 	})
 }

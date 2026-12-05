@@ -59,13 +59,12 @@ type OrderItem struct {
 }
 
 type Order struct {
-	OrderID         int64     `gorm:"column:OrderID;primaryKey;autoIncrement"`
-	CustomerID      int64     `gorm:"column:CustomerID"`
-	Amount          float64   `gorm:"column:Amount"`
-	OrderDate       time.Time `gorm:"column:OrderDate"`
-	ExpectedArrival time.Time `gorm:"column:ExpectedArrival"`
-	OrderStatus     string    `gorm:"column:OrderStatus"`
-	ShippingAddress string    `gorm:"column:ShippingAddress"`
+	OrderID             int64     `gorm:"column:OrderID;primaryKey;autoIncrement"`
+	CustomerID          int64     `gorm:"column:CustomerID"`
+	OrderStatusID       int64     `gorm:"column:OrderStatusID"`
+	ExpectedArrivalDate time.Time `gorm:"column:ExpectedArrivalDate"`
+	OrderDate           time.Time `gorm:"column:OrderDate"`
+	Amount              float64   `gorm:"column:Amount"`
 }
 
 type OrderStatus struct {

@@ -27,11 +27,10 @@ func newOrder(db *gorm.DB, opts ...gen.DOOption) order {
 	_order.ALL = field.NewAsterisk(tableName)
 	_order.OrderID = field.NewInt64(tableName, "OrderID")
 	_order.CustomerID = field.NewInt64(tableName, "CustomerID")
-	_order.Amount = field.NewField(tableName, "Amount")
+	_order.OrderStatusID = field.NewInt64(tableName, "OrderStatusID")
+	_order.ExpectedArrivalDate = field.NewTime(tableName, "ExpectedArrivalDate")
 	_order.OrderDate = field.NewTime(tableName, "OrderDate")
-	_order.ExpectedArrival = field.NewTime(tableName, "ExpectedArrival")
-	_order.OrderStatus = field.NewString(tableName, "OrderStatus")
-	_order.ShippingAddress = field.NewString(tableName, "ShippingAddress")
+	_order.Amount = field.NewField(tableName, "Amount")
 
 	_order.fillFieldMap()
 
@@ -41,14 +40,13 @@ func newOrder(db *gorm.DB, opts ...gen.DOOption) order {
 type order struct {
 	orderDo orderDo
 
-	ALL             field.Asterisk
-	OrderID         field.Int64
-	CustomerID      field.Int64
-	Amount          field.Field
-	OrderDate       field.Time
-	ExpectedArrival field.Time
-	OrderStatus     field.String
-	ShippingAddress field.String
+	ALL                 field.Asterisk
+	OrderID             field.Int64
+	CustomerID          field.Int64
+	OrderStatusID       field.Int64
+	ExpectedArrivalDate field.Time
+	OrderDate           field.Time
+	Amount              field.Field
 
 	fieldMap map[string]field.Expr
 }
@@ -67,11 +65,10 @@ func (o *order) updateTableName(table string) *order {
 	o.ALL = field.NewAsterisk(table)
 	o.OrderID = field.NewInt64(table, "OrderID")
 	o.CustomerID = field.NewInt64(table, "CustomerID")
-	o.Amount = field.NewField(table, "Amount")
+	o.OrderStatusID = field.NewInt64(table, "OrderStatusID")
+	o.ExpectedArrivalDate = field.NewTime(table, "ExpectedArrivalDate")
 	o.OrderDate = field.NewTime(table, "OrderDate")
-	o.ExpectedArrival = field.NewTime(table, "ExpectedArrival")
-	o.OrderStatus = field.NewString(table, "OrderStatus")
-	o.ShippingAddress = field.NewString(table, "ShippingAddress")
+	o.Amount = field.NewField(table, "Amount")
 
 	o.fillFieldMap()
 
@@ -96,14 +93,13 @@ func (o *order) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (o *order) fillFieldMap() {
-	o.fieldMap = make(map[string]field.Expr, 7)
+	o.fieldMap = make(map[string]field.Expr, 6)
 	o.fieldMap["OrderID"] = o.OrderID
 	o.fieldMap["CustomerID"] = o.CustomerID
-	o.fieldMap["Amount"] = o.Amount
+	o.fieldMap["OrderStatusID"] = o.OrderStatusID
+	o.fieldMap["ExpectedArrivalDate"] = o.ExpectedArrivalDate
 	o.fieldMap["OrderDate"] = o.OrderDate
-	o.fieldMap["ExpectedArrival"] = o.ExpectedArrival
-	o.fieldMap["OrderStatus"] = o.OrderStatus
-	o.fieldMap["ShippingAddress"] = o.ShippingAddress
+	o.fieldMap["Amount"] = o.Amount
 }
 
 func (o order) clone(db *gorm.DB) order {

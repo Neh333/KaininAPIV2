@@ -207,4 +207,5 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 	})
 
 	profileRoutes(api, db)
+	loginMethodRoutes(api, repositories.NewLoginMethodRepository(db))
 }

@@ -62,6 +62,10 @@ from the authenticated SuperTokens identity on first access. It never links
 accounts solely by matching email. Login-method records and newsletter
 verification tokens are not exposed through CRUD routes.
 
+`GET /api/login-methods/me` returns safe sign-in method details for the
+authenticated user only. There are no general login-method routes, and
+authentication identifiers are never returned or writable through the API.
+
 Square webhooks are received at `POST /api/square/webhook` and verified against
 the configured signature key and notification URL. Authenticated `GET` and
 `PUT /api/account/shipping-address` routes use the Square Customer API; set
@@ -83,8 +87,8 @@ types and constructors. Huma creates a typed resource handler for each exposed
 model and injects its matching repository. Model-specific DTOs and access rules
 remain in `internal/transport/http/resources`.
 
-`LoginMethod` has a repository for internal use but intentionally has no public
-handler because its identity identifiers are sensitive.
+`LoginMethod` has a session-scoped, read-only handler. Its authentication
+identifiers remain private.
 
 ### Request contexts in Go
 

@@ -114,32 +114,31 @@ func orderItemUpdates(value OrderItemRequest) map[string]any {
 
 func orderResponse(value model.Order) OrderResponse {
 	return OrderResponse{
-		OrderID:         value.OrderID,
-		CustomerID:      value.CustomerID,
-		Amount:          value.Amount,
-		OrderDate:       value.OrderDate,
-		ExpectedArrival: value.ExpectedArrival,
-		OrderStatus:     value.OrderStatus,
-		ShippingAddress: value.ShippingAddress,
+		OrderID:             value.OrderID,
+		CustomerID:          value.CustomerID,
+		OrderStatusID:       value.OrderStatusID,
+		ExpectedArrivalDate: value.ExpectedArrivalDate,
+		OrderDate:           value.OrderDate,
+		Amount:              value.Amount,
 	}
 }
 
 func orderModel(value OrderRequest) model.Order {
 	return model.Order{
-		CustomerID:      value.CustomerID,
-		Amount:          value.Amount,
-		OrderDate:       value.OrderDate,
-		ExpectedArrival: value.ExpectedArrival,
-		OrderStatus:     value.OrderStatus,
-		ShippingAddress: value.ShippingAddress,
+		CustomerID:          value.CustomerID,
+		OrderStatusID:       value.OrderStatusID,
+		ExpectedArrivalDate: value.ExpectedArrivalDate,
+		OrderDate:           value.OrderDate,
+		Amount:              value.Amount,
 	}
 }
 
 func orderUpdates(value OrderRequest) map[string]any {
 	return map[string]any{
-		"CustomerID": value.CustomerID, "Amount": value.Amount,
-		"OrderDate": value.OrderDate, "ExpectedArrival": value.ExpectedArrival,
-		"OrderStatus": value.OrderStatus, "ShippingAddress": value.ShippingAddress,
+		"CustomerID": value.CustomerID, "OrderStatusID": value.OrderStatusID,
+		"ExpectedArrivalDate": value.ExpectedArrivalDate,
+		"OrderDate":           value.OrderDate,
+		"Amount":              value.Amount,
 	}
 }
 

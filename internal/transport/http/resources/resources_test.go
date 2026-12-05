@@ -38,13 +38,20 @@ func TestResponseDTOsOmitAuthenticationSecrets(t *testing.T) {
 			secret: "private-square-customer-id",
 		},
 		{
-			name: "login method",
+			name: "login method provider user ID",
 			value: loginMethodResponse(model.LoginMethod{
 				SupertokensUserID: "super-secret-user-id",
 				ProviderUserID:    "private-provider-id",
 				Provider:          "google",
 			}),
 			secret: "private-provider-id",
+		},
+		{
+			name: "login method SuperTokens user ID",
+			value: loginMethodResponse(model.LoginMethod{
+				SupertokensUserID: "super-secret-user-id",
+			}),
+			secret: "super-secret-user-id",
 		},
 		{
 			name: "newsletter subscription",
@@ -64,6 +71,86 @@ func TestResponseDTOsOmitAuthenticationSecrets(t *testing.T) {
 			}
 			if strings.Contains(string(encoded), tt.secret) {
 				t.Fatalf("response leaked a sensitive value: %s", encoded)
+			}
+		})
+	}
+}
+
+func TestOrderDTOPropertiesMatchFrontendModels(t *testing.T) {
+	tests := []struct {
+		name       string
+		value      any
+		properties []string
+	}{
+		{
+			name: "order",
+			value: orderResponse(model.Order{
+				OrderID:       1,
+				CustomerID:    2,
+				OrderStatusID: 3,
+				Amount:        12.5,
+			}),
+			properties: []string{
+				"OrderId",
+				"CustomerId",
+				"OrderStatusId",
+				"ExpectedArrivalDate",
+				"OrderDate",
+				"Amount",
+			},
+		},
+		{
+			name: "order request",
+			value: OrderRequest{
+				CustomerID:    2,
+				OrderStatusID: 3,
+				Amount:        12.5,
+			},
+			properties: []string{
+				"CustomerId",
+				"OrderStatusId",
+				"ExpectedArrivalDate",
+				"OrderDate",
+				"Amount",
+			},
+		},
+		{
+			name: "order status",
+			value: orderStatusResponse(model.OrderStatus{
+				OrderStatusID:   3,
+				OrderStatusName: "Pending",
+				Description:     "Awaiting processing",
+			}),
+			properties: []string{"OrderStatusId", "OrderStatusName", "Description"},
+		},
+		{
+			name: "order status request",
+			value: OrderStatusRequest{
+				OrderStatusName: "Pending",
+				Description:     "Awaiting processing",
+			},
+			properties: []string{"OrderStatusName", "Description"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			encoded, err := json.Marshal(tt.value)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var properties map[string]json.RawMessage
+			if err := json.Unmarshal(encoded, &properties); err != nil {
+				t.Fatal(err)
+			}
+			if len(properties) != len(tt.properties) {
+				t.Fatalf("response properties = %v, want %v", properties, tt.properties)
+			}
+			for _, property := range tt.properties {
+				if _, ok := properties[property]; !ok {
+					t.Errorf("response missing property %q: %s", property, encoded)
+				}
 			}
 		})
 	}
@@ -99,13 +186,16 @@ func TestRegisterRoutesBuildsOpenAPISpec(t *testing.T) {
 		"/api/roles/{id}",
 		"/api/newsletter-subscriptions",
 		"/api/users/me",
+		"/api/login-methods/me",
 	} {
 		if _, ok := paths[path]; !ok {
 			t.Errorf("OpenAPI path %q was not registered", path)
 		}
 	}
-	if _, ok := paths["/api/login-methods"]; ok {
-		t.Error("authentication internals must not have a public API route")
+	for _, path := range []string{"/api/login-methods", "/api/login-methods/{id}"} {
+		if _, ok := paths[path]; ok {
+			t.Errorf("authentication internals must not have a general route: %s", path)
+		}
 	}
 }
 
@@ -145,6 +235,25 @@ func TestGORMModelsHavePrimaryKeysForCRUD(t *testing.T) {
 	}
 }
 
+func TestOrderModelUsesFrontendOrderFields(t *testing.T) {
+	var cache sync.Map
+	parsed, err := schema.Parse(&model.Order{}, &cache, schema.NamingStrategy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, column := range []string{"OrderStatusID", "ExpectedArrivalDate"} {
+		if _, ok := parsed.FieldsByDBName[column]; !ok {
+			t.Errorf("order model is missing column %q", column)
+		}
+	}
+	for _, column := range []string{"OrderStatus", "ExpectedArrival", "ShippingAddress"} {
+		if _, ok := parsed.FieldsByDBName[column]; ok {
+			t.Errorf("order model still contains obsolete column %q", column)
+		}
+	}
+}
+
 func TestProductUpdateMapperIncludesZeroValues(t *testing.T) {
 	fields := productUpdates(ProductRequest{})
 	if fields["Price"] != float64(0) || fields["Name"] != "" || fields["image_uri"] != "" {
@@ -173,6 +282,7 @@ func TestCatalogPublicAccessIsReadOnly(t *testing.T) {
 		{method: "GET", path: "/api/products/7", public: true},
 		{method: "GET", path: "/api/orders", public: false},
 		{method: "GET", path: "/api/users/me", public: false},
+		{method: "GET", path: "/api/login-methods/me", public: false},
 		{method: "POST", path: "/api/products", public: false},
 	}
 

@@ -8,9 +8,10 @@ import (
 )
 
 type BagItem struct {
-	BagItemID int64 `gorm:"column:BagItemID;primaryKey;autoIncrement"`
-	BagID     int64 `gorm:"column:BagID"`
-	ProductID int64 `gorm:"column:ProductID"`
+	BagItemID        int64 `gorm:"column:BagItemID;primaryKey;autoIncrement"`
+	BagID            int64 `gorm:"column:BagID"`
+	ProductVariantID int64 `gorm:"column:ProductVariantID"`
+	Quantity         int64 `gorm:"column:Quantity"`
 }
 
 type Bag struct {

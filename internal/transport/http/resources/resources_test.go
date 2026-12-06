@@ -254,6 +254,23 @@ func TestOrderModelUsesFrontendOrderFields(t *testing.T) {
 	}
 }
 
+func TestBagItemModelUsesCurrentDatabaseFields(t *testing.T) {
+	var cache sync.Map
+	parsed, err := schema.Parse(&model.BagItem{}, &cache, schema.NamingStrategy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, column := range []string{"BagItemID", "BagID", "ProductVariantID", "Quantity"} {
+		if _, ok := parsed.FieldsByDBName[column]; !ok {
+			t.Errorf("bag item model is missing column %q", column)
+		}
+	}
+	if _, ok := parsed.FieldsByDBName["ProductID"]; ok {
+		t.Error("bag item model still contains the obsolete ProductID column")
+	}
+}
+
 func TestProductUpdateMapperIncludesZeroValues(t *testing.T) {
 	fields := productUpdates(ProductRequest{})
 	if fields["Price"] != float64(0) || fields["Name"] != "" || fields["image_uri"] != "" {

@@ -40,7 +40,10 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 			return bagItemModel(value)
 		},
 		updateFields: func(value BagItemRequest) map[string]any {
-			return map[string]any{"ProductID": value.ProductID}
+			return map[string]any{
+				"ProductVariantID": value.ProductVariantID,
+				"Quantity":         value.Quantity,
+			}
 		},
 		beforeCreate: func(ctx context.Context, db *gorm.DB, value BagItemRequest, userID int64) error {
 			return ensureOwnedBag(ctx, db, value.BagID, userID)

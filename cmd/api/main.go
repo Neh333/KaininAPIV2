@@ -93,6 +93,7 @@ func main() {
 		serverConfig.SquareWebhookSignatureKey,
 		serverConfig.SquareWebhookNotificationURL,
 	)
+
 	checkouthandler.RegisterRoutes(router, db)
 	brevohandler.RegisterRoutes(router, serverConfig.BrevoAPIKey)
 

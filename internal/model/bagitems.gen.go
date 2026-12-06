@@ -27,7 +27,8 @@ func newBagItem(db *gorm.DB, opts ...gen.DOOption) bagItem {
 	_bagItem.ALL = field.NewAsterisk(tableName)
 	_bagItem.BagItemID = field.NewInt64(tableName, "BagItemID")
 	_bagItem.BagID = field.NewInt64(tableName, "BagID")
-	_bagItem.ProductID = field.NewInt64(tableName, "ProductID")
+	_bagItem.ProductVariantID = field.NewInt64(tableName, "ProductVariantID")
+	_bagItem.Quantity = field.NewInt64(tableName, "Quantity")
 
 	_bagItem.fillFieldMap()
 
@@ -37,10 +38,11 @@ func newBagItem(db *gorm.DB, opts ...gen.DOOption) bagItem {
 type bagItem struct {
 	bagItemDo bagItemDo
 
-	ALL       field.Asterisk
-	BagItemID field.Int64
-	BagID     field.Int64
-	ProductID field.Int64
+	ALL              field.Asterisk
+	BagItemID        field.Int64
+	BagID            field.Int64
+	ProductVariantID field.Int64
+	Quantity         field.Int64
 
 	fieldMap map[string]field.Expr
 }
@@ -59,7 +61,8 @@ func (b *bagItem) updateTableName(table string) *bagItem {
 	b.ALL = field.NewAsterisk(table)
 	b.BagItemID = field.NewInt64(table, "BagItemID")
 	b.BagID = field.NewInt64(table, "BagID")
-	b.ProductID = field.NewInt64(table, "ProductID")
+	b.ProductVariantID = field.NewInt64(table, "ProductVariantID")
+	b.Quantity = field.NewInt64(table, "Quantity")
 
 	b.fillFieldMap()
 
@@ -84,10 +87,11 @@ func (b *bagItem) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (b *bagItem) fillFieldMap() {
-	b.fieldMap = make(map[string]field.Expr, 3)
+	b.fieldMap = make(map[string]field.Expr, 4)
 	b.fieldMap["BagItemID"] = b.BagItemID
 	b.fieldMap["BagID"] = b.BagID
-	b.fieldMap["ProductID"] = b.ProductID
+	b.fieldMap["ProductVariantID"] = b.ProductVariantID
+	b.fieldMap["Quantity"] = b.Quantity
 }
 
 func (b bagItem) clone(db *gorm.DB) bagItem {

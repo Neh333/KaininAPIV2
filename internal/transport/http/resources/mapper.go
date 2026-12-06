@@ -3,15 +3,27 @@ package resources
 import "github.com/neh333/KaininAPIV2/internal/model"
 
 func bagItemResponse(value model.BagItem) BagItemResponse {
-	return BagItemResponse{BagItemID: value.BagItemID, BagID: value.BagID, ProductID: value.ProductID}
+	return BagItemResponse{
+		BagItemID:        value.BagItemID,
+		BagID:            value.BagID,
+		ProductVariantID: value.ProductVariantID,
+		Quantity:         value.Quantity,
+	}
 }
 
 func bagItemModel(value BagItemRequest) model.BagItem {
-	return model.BagItem{BagID: value.BagID, ProductID: value.ProductID}
+	return model.BagItem{
+		BagID:            value.BagID,
+		ProductVariantID: value.ProductVariantID,
+		Quantity:         value.Quantity,
+	}
 }
 
 func bagItemUpdates(value BagItemRequest) map[string]any {
-	return map[string]any{"BagID": value.BagID, "ProductID": value.ProductID}
+	return map[string]any{
+		"ProductVariantID": value.ProductVariantID,
+		"Quantity":         value.Quantity,
+	}
 }
 
 func bagResponse(value model.Bag) BagResponse {

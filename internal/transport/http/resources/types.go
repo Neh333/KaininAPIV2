@@ -3,14 +3,16 @@ package resources
 import "time"
 
 type BagItemRequest struct {
-	BagID     int64 `json:"bagId"`
-	ProductID int64 `json:"productId"`
+	BagID            int64 `json:"bagId"`
+	ProductVariantID int64 `json:"productVariantId"`
+	Quantity         int64 `json:"quantity"`
 }
 
 type BagItemResponse struct {
-	BagItemID int64 `json:"bagItemId"`
-	BagID     int64 `json:"bagId"`
-	ProductID int64 `json:"productId"`
+	BagItemID        int64 `json:"bagItemId"`
+	BagID            int64 `json:"bagId"`
+	ProductVariantID int64 `json:"productVariantId"`
+	Quantity         int64 `json:"quantity"`
 }
 
 type BagRequest struct{}

@@ -4,15 +4,18 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	"gorm.io/gorm"
 )
 
 type Handler struct {
-	db *gorm.DB
+	ordersRepo *repositories.OrderRepository
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB) {
-	handler := &Handler{db: db}
+	handler := &Handler{
+		ordersRepo: repositories.NewOrderRepository(db),
+	}
 
 	router.Post("/api/checkout", handler.Checkout)
 	router.Get("/api/checkout/cart/user/{userID}", handler.GetUserCart)

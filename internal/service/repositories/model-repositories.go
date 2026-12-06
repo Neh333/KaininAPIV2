@@ -135,3 +135,41 @@ func (r *UserRepository) FindBySuperTokensUserID(ctx context.Context, userID str
 	err := r.db.WithContext(ctx).Where("supertokens_user_id = ?", userID).Take(&user).Error
 	return user, err
 }
+
+//thought it was a good idea but oprob should not do this
+// type AllRepositories struct {
+// 	BagRepository                    *BagRepository
+// 	BagItemRepository                *BagItemRepository
+// 	LoginMethodRepository            *LoginMethodRepository
+// 	NewsletterSubscriptionRepository *NewsletterSubscriptionRepository
+// 	OptionTypeRepository             *OptionTypeRepository
+// 	OptionValueRepository            *OptionValueRepository
+// 	OrderRepository                  *OrderRepository
+// 	OrderItemRepository              *OrderItemRepository
+// 	OrderStatusRepository            *OrderStatusRepository
+// 	ProductRepository                *ProductRepository
+// 	ProductOptionRepository          *ProductOptionRepository
+// 	ProductVariationRepository       *ProductVariationRepository
+// 	RoleRepository                   *RoleRepository
+// 	UserRepository                   *UserRepository
+// }
+
+// // co
+// func NewAllRepositories(db *gorm.DB) *AllRepositories {
+// 	return &AllRepositories{
+// 		BagRepository:                    NewBagRepository(db),
+// 		BagItemRepository:                NewBagItemRepository(db),
+// 		LoginMethodRepository:            NewLoginMethodRepository(db),
+// 		NewsletterSubscriptionRepository: NewNewsletterSubscriptionRepository(db),
+// 		OptionTypeRepository:             NewOptionTypeRepository(db),
+// 		OptionValueRepository:            NewOptionValueRepository(db),
+// 		OrderRepository:                  NewOrderRepository(db),
+// 		OrderItemRepository:              NewOrderItemRepository(db),
+// 		OrderStatusRepository:            NewOrderStatusRepository(db),
+// 		ProductRepository:                NewProductRepository(db),
+// 		ProductOptionRepository:          NewProductOptionRepository(db),
+// 		ProductVariationRepository:       NewProductVariationRepository(db),
+// 		RoleRepository:                   NewRoleRepository(db),
+// 		UserRepository:                   NewUserRepository(db),
+// 	}
+// }

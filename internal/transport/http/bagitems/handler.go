@@ -55,7 +55,8 @@ func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var bagexists bool
-		bagexists, err = h.bagRepo.Exists(r.Context(), request.Bag.BagID)
+		realtedBag, err := h.bagRepo.FindByUserID(r.Context(), request.UserID)
+		bagexists, err = h.bagRepo.ExistsForUser(r.Context(), User)
 
 		if !bagexists {
 			if !request.IsGuestBag { // If the bag does not exist and non user, create a new bag from strcitcly session ID and add the item to it
@@ -75,9 +76,18 @@ func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {
 					Quantity:         request.Quantity,
 				})
 			}
-		}
-
-		if request.BagID != nil || *request.BagID != 0 {
+		} else {
+			newBag := model.Bag{
+				UserID:    *request.UserID,
+				CreatedAt: time.Now(),
+				UpdatedAt: time.Now(),
+				SessionID: request.SessionID,
+			}
+			err = h.bagRepo.Create(r.Context(), &newBag)
+			if err != nil {
+				http.Error(w, fmt.Sprintf("Failed to create new bag: %v", err), http.StatusInternalServerError)
+				return
+			}
 			h.bagItemsRepo.Create(r.Context(), &model.BagItem{
 				BagID:            *request.BagID,
 				ProductVariantID: request.ProductVariantID,

@@ -17,6 +17,17 @@ func NewBagRepository(db *gorm.DB) *BagRepository {
 	return &BagRepository{CrudRepository: NewCrudRepository[model.Bag](db)}
 }
 
+func (r *BagRepository) FindByUserID(ctx context.Context, userID *int64) (model.Bag, error) {
+	var bag model.Bag
+	err := r.db.WithContext(ctx).Where("user_id = ?", userID).Take(&bag).Error
+	return bag, err
+}
+func (r *BagRepository) FindBySessionID(ctx context.Context, sessionID string) (model.Bag, error) {
+	var bag model.Bag
+	err := r.db.WithContext(ctx).Where("session_id = ?", sessionID).Take(&bag).Error
+	return bag, err
+}
+
 func (r *BagRepository) DeleteExpiredGuestBags(ctx context.Context, cutoff time.Time) (int64, error) {
 	var deletedBags int64
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

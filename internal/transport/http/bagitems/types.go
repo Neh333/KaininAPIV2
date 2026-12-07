@@ -1,7 +1,7 @@
 package bagitems
 
 type addBagItemRequest struct {
-	BagID            *int64 `json:"bagId"` // Optional: If provided, the bag item will be added to this bag.
+	UserID           *int64 `json:"userId"` // Optional: If provided, the bag item will be associated with this user.
 	ProductVariantID int64  `json:"productVariantId"`
 	Quantity         int64  `json:"quantity"`
 	SessionID        string `json:"sessionId"`

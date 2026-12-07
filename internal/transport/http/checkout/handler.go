@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
-	"os"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -102,11 +101,11 @@ func (e *checkoutFailure) Unwrap() error {
 }
 
 func (h *Handler) processCheckout(ctx context.Context, request CheckoutRequest) (CheckoutResponse, error) {
-	if h.square == nil || strings.TrimSpace(os.Getenv("SQUARE_TOKEN")) == "" {
+	if h.square == nil {
 		return CheckoutResponse{}, &checkoutFailure{
 			statusCode:    http.StatusServiceUnavailable,
 			publicMessage: "Square customer access is not configured",
-			err:           errors.New("Square client or token is not configured"),
+			err:           errors.New("Square client is not configured"),
 		}
 	}
 

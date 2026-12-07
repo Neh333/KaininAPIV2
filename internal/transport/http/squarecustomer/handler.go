@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -142,7 +141,7 @@ func isPersistenceError(err error) bool {
 }
 
 func (h *Handler) ensureSquareConfigured(w http.ResponseWriter) bool {
-	if h.square == nil || strings.TrimSpace(os.Getenv("SQUARE_TOKEN")) == "" {
+	if h.square == nil {
 		http.Error(w, "Square customer access is not configured", http.StatusServiceUnavailable)
 		return false
 	}

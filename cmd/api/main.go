@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -82,6 +81,11 @@ func main() {
 	defer sqlDB.Close()
 	logrus.Info("Successfully connected to SQL Server")
 
+	sqClient, err := newSquareClient(context.Background(), azSecertsclient, serverConfig.Env)
+	if err != nil {
+		logrus.WithError(err).Fatal("Failed to configure Square client")
+	}
+
 	router := chi.NewRouter()
 	router.Use(middleware.Logger, middleware.Recoverer)
 	apiVersion := serverConfig.Version
@@ -97,11 +101,6 @@ func main() {
 		db,
 		serverConfig.SquareWebhookSignatureKey,
 		serverConfig.SquareWebhookNotificationURL,
-	)
-
-	sqClient := squareclient.NewClient(
-		option.WithToken(os.Getenv("SQUARE_TOKEN")),
-		option.WithBaseURL(square.Environments.Sandbox), // Use square.Environments.Production for live
 	)
 
 	squarecustomerhandler.RegisterRoutes(router, db, sqClient)
@@ -132,6 +131,41 @@ func main() {
 	}).Info("Starting API server")
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logrus.WithError(err).Fatal("API server stopped unexpectedly")
+	}
+}
+
+func newSquareClient(
+	ctx context.Context,
+	keyVaultClient *azsecrets.Client,
+	env config.EnvType,
+) (*squareclient.Client, error) {
+	secretName, baseURL, err := squareSettingsForEnv(env)
+	if err != nil {
+		return nil, err
+	}
+
+	secret, err := keyVaultClient.GetSecret(ctx, secretName, "", nil)
+	if err != nil {
+		return nil, fmt.Errorf("get Square token secret %q from Key Vault: %w", secretName, err)
+	}
+	if secret.Value == nil || strings.TrimSpace(*secret.Value) == "" {
+		return nil, fmt.Errorf("Square token secret %q is empty", secretName)
+	}
+
+	return squareclient.NewClient(
+		option.WithToken(strings.TrimSpace(*secret.Value)),
+		option.WithBaseURL(baseURL),
+	), nil
+}
+
+func squareSettingsForEnv(env config.EnvType) (string, string, error) {
+	switch env {
+	case config.DEV_ENV:
+		return "SquareDevToken", square.Environments.Sandbox, nil
+	case config.PROD_ENV:
+		return "SquareProdToken", square.Environments.Production, nil //not in key vault yet, need to add it
+	default:
+		return "", "", fmt.Errorf("ENV must be %q or %q, got %q", config.DEV_ENV, config.PROD_ENV, env)
 	}
 }
 

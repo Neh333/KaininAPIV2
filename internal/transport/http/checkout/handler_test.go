@@ -43,8 +43,6 @@ func TestRegisterRoutesLeavesUnimplementedRoutesExplicit(t *testing.T) {
 }
 
 func TestCheckoutCreatesSquareCustomerProfileForGuest(t *testing.T) {
-	t.Setenv("SQUARE_TOKEN", "test-token")
-
 	squareServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {

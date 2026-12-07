@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/neh333/KaininAPIV2/internal/model"
+	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
 )
@@ -205,7 +206,6 @@ func TestGORMModelsHavePrimaryKeysForCRUD(t *testing.T) {
 		value any
 		field string
 	}{
-		{name: "bag item", value: &model.BagItem{}, field: "BagItemID"},
 		{name: "bag", value: &model.Bag{}, field: "BagID"},
 		{name: "login method", value: &model.LoginMethod{}, field: "id"},
 		{name: "newsletter subscription", value: &model.NewsletterSubscription{}, field: "Id"},
@@ -261,14 +261,46 @@ func TestBagItemModelUsesCurrentDatabaseFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, column := range []string{"BagItemID", "BagID", "ProductVariantID", "Quantity"} {
+	if parsed.Table != "BagItems" {
+		t.Errorf("bag item table = %q, want BagItems", parsed.Table)
+	}
+
+	for _, column := range []string{"BagID", "ProductVariantID", "Quantity"} {
 		if _, ok := parsed.FieldsByDBName[column]; !ok {
 			t.Errorf("bag item model is missing column %q", column)
 		}
 	}
 
-	if _, ok := parsed.FieldsByDBName["ProductID"]; ok {
-		t.Error("bag item model still contains the obsolete ProductID column")
+	if _, ok := parsed.FieldsByDBName["BagItemID"]; ok {
+		t.Error("bag item model contains a column not present in the database schema")
+	}
+
+	if len(parsed.PrimaryFields) != 2 {
+		t.Fatalf("bag item primary key has %d fields, want 2", len(parsed.PrimaryFields))
+	}
+	for _, field := range parsed.PrimaryFields {
+		if field.DBName != "BagID" && field.DBName != "ProductVariantID" {
+			t.Errorf("unexpected bag item primary key field %q", field.DBName)
+		}
+	}
+}
+
+func TestParseBagItemID(t *testing.T) {
+	value, err := parseBagItemID("7-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	key, ok := value.(repositories.BagItemKey)
+	if !ok {
+		t.Fatalf("parsed bag item ID has type %T", value)
+	}
+	if key.BagID != 7 || key.ProductVariantID != 15 {
+		t.Fatalf("parsed bag item key = %+v, want bag 7 and variant 15", key)
+	}
+
+	if _, err := parseBagItemID("7"); err == nil {
+		t.Fatal("expected malformed composite ID to fail")
 	}
 }
 

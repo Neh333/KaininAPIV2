@@ -33,8 +33,7 @@ func RegisterRoutes(router chi.Router, db *gorm.DB) {
 	}
 	router.Get("/api/bagitems/user/{userID}", handler.GetUserBagItems)
 	router.Post("/api/bagitems/add", handler.AddBagItem)
-	router.Post("/api/bagitems/add/{id}", handler.AddBagItem)
-	router.Delete("/api/bagitems/remove", handler.RemoveBagItem)
+	router.Delete("/api/bagitems/remove/{bagID}/{productVariantID}/{quantity}", handler.RemoveBagItemQuanity)
 }
 
 func (h *Handler) GetUserBagItems(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +49,11 @@ func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.Error(w, "Invalid bag item request", http.StatusBadRequest)
+		return
+	}
+
+	if request.ProductVariantID < 1 || request.Quantity < 1 {
+		http.Error(w, "productVariantId and quantity must be positive", http.StatusBadRequest)
 		return
 	}
 
@@ -92,15 +96,15 @@ func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {
 		ProductVariantID: request.ProductVariantID,
 		Quantity:         request.Quantity,
 	}
-	if err := h.bagItemsRepo.Create(r.Context(), bagItem); err != nil {
+	if err := h.bagItemsRepo.AddQuantity(r.Context(), bagItem); err != nil {
 		http.Error(w, fmt.Sprintf("Failed to add bag item: %v", err), http.StatusInternalServerError)
 		return
 	}
 
-	w.WriteHeader(http.StatusCreated)
+	w.WriteHeader(http.StatusOK)
 }
 
-func (h *Handler) RemoveBagItem(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) RemoveBagItemQuanity(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "Removing bag items is not implemented", http.StatusNotImplemented)
 }
 

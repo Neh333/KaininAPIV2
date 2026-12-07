@@ -67,11 +67,117 @@ func (r *BagRepository) DeleteExpiredGuestBags(ctx context.Context, cutoff time.
 }
 
 type BagItemRepository struct {
-	*CrudRepository[model.BagItem]
+	db *gorm.DB
+}
+
+type BagItemKey struct {
+	BagID            int64
+	ProductVariantID int64
 }
 
 func NewBagItemRepository(db *gorm.DB) *BagItemRepository {
-	return &BagItemRepository{CrudRepository: NewCrudRepository[model.BagItem](db)}
+	return &BagItemRepository{db: db}
+}
+
+func (r *BagItemRepository) Create(ctx context.Context, item *model.BagItem) error {
+	return r.db.WithContext(ctx).Create(item).Error
+}
+
+func (r *BagItemRepository) ListScoped(
+	ctx context.Context,
+	scope QueryScope,
+	limit,
+	offset int,
+) ([]model.BagItem, error) {
+	query := r.db.WithContext(ctx).Model(&model.BagItem{})
+	if scope != nil {
+		query = scope(query)
+	}
+
+	var items []model.BagItem
+	err := query.Limit(limit).Offset(offset).Find(&items).Error
+	return items, err
+}
+
+func (r *BagItemRepository) AddQuantity(ctx context.Context, item *model.BagItem) error {
+	return r.db.WithContext(ctx).
+		Exec(
+			`MERGE [dbo].[BagItems] WITH (HOLDLOCK) AS target
+USING (VALUES (?, ?, ?)) AS source ([BagID], [ProductVariantID], [Quantity])
+ON target.[BagID] = source.[BagID]
+	AND target.[ProductVariantID] = source.[ProductVariantID]
+WHEN MATCHED THEN
+	UPDATE SET target.[Quantity] = target.[Quantity] + source.[Quantity]
+WHEN NOT MATCHED THEN
+	INSERT ([BagID], [ProductVariantID], [Quantity])
+	VALUES (source.[BagID], source.[ProductVariantID], source.[Quantity]);`,
+			item.BagID,
+			item.ProductVariantID,
+			item.Quantity,
+		).Error
+}
+
+func (r *BagItemRepository) GetByIDScoped(ctx context.Context, id any, scope QueryScope) (model.BagItem, error) {
+	query, key, err := r.queryByKey(ctx, id, scope)
+	if err != nil {
+		return model.BagItem{}, err
+	}
+
+	var item model.BagItem
+	err = query.Where(
+		"BagID = ? AND ProductVariantID = ?",
+		key.BagID,
+		key.ProductVariantID,
+	).First(&item).Error
+	return item, err
+}
+
+func (r *BagItemRepository) UpdateFieldsScoped(
+	ctx context.Context,
+	id any,
+	fields map[string]any,
+	scope QueryScope,
+) (int, error) {
+	query, key, err := r.queryByKey(ctx, id, scope)
+	if err != nil {
+		return 0, err
+	}
+
+	result := query.
+		Where("BagID = ? AND ProductVariantID = ?", key.BagID, key.ProductVariantID).
+		Updates(fields)
+	return int(result.RowsAffected), result.Error
+}
+
+func (r *BagItemRepository) DeleteScoped(ctx context.Context, id any, scope QueryScope) (int, error) {
+	query, key, err := r.queryByKey(ctx, id, scope)
+	if err != nil {
+		return 0, err
+	}
+
+	result := query.
+		Where("BagID = ? AND ProductVariantID = ?", key.BagID, key.ProductVariantID).
+		Delete(&model.BagItem{})
+	return int(result.RowsAffected), result.Error
+}
+
+var _ ResourceRepository[model.BagItem] = (*BagItemRepository)(nil)
+
+func (r *BagItemRepository) queryByKey(
+	ctx context.Context,
+	id any,
+	scope QueryScope,
+) (*gorm.DB, BagItemKey, error) {
+	key, ok := id.(BagItemKey)
+	if !ok {
+		return nil, BagItemKey{}, fmt.Errorf("invalid bag item key type %T", id)
+	}
+
+	query := r.db.WithContext(ctx).Model(&model.BagItem{})
+	if scope != nil {
+		query = scope(query)
+	}
+	return query, key, nil
 }
 
 type LoginMethodRepository struct {

@@ -9,7 +9,6 @@ type BagItemRequest struct {
 }
 
 type BagItemResponse struct {
-	BagItemID        int64 `json:"bagItemId"`
 	BagID            int64 `json:"bagId"`
 	ProductVariantID int64 `json:"productVariantId"`
 	Quantity         int64 `json:"quantity"`

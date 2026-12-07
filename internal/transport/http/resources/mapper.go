@@ -4,7 +4,6 @@ import "github.com/neh333/KaininAPIV2/internal/model"
 
 func bagItemResponse(value model.BagItem) BagItemResponse {
 	return BagItemResponse{
-		BagItemID:        value.BagItemID,
 		BagID:            value.BagID,
 		ProductVariantID: value.ProductVariantID,
 		Quantity:         value.Quantity,
@@ -21,8 +20,7 @@ func bagItemModel(value BagItemRequest) model.BagItem {
 
 func bagItemUpdates(value BagItemRequest) map[string]any {
 	return map[string]any{
-		"ProductVariantID": value.ProductVariantID,
-		"Quantity":         value.Quantity,
+		"Quantity": value.Quantity,
 	}
 }
 

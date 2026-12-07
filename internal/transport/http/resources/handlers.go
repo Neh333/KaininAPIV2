@@ -181,6 +181,27 @@ func parseInt64ID(value string) (any, error) {
 	return id, nil
 }
 
+func parseBagItemID(value string) (any, error) {
+	bagIDText, variantIDText, ok := strings.Cut(value, "-")
+	if !ok {
+		return nil, huma.Error400BadRequest("Bag item ID must be in the form bagID-productVariantID")
+	}
+
+	bagID, err := strconv.ParseInt(bagIDText, 10, 64)
+	if err != nil || bagID < 1 {
+		return nil, huma.Error400BadRequest("Bag item ID must include a positive bag ID")
+	}
+	productVariantID, err := strconv.ParseInt(variantIDText, 10, 64)
+	if err != nil || productVariantID < 1 {
+		return nil, huma.Error400BadRequest("Bag item ID must include a positive product variant ID")
+	}
+
+	return repositories.BagItemKey{
+		BagID:            bagID,
+		ProductVariantID: productVariantID,
+	}, nil
+}
+
 func parseStringID(value string) (any, error) {
 	if value == "" {
 		return nil, huma.Error400BadRequest("ID is required")

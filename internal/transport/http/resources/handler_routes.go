@@ -31,7 +31,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 		name:        "bag-items",
 		path:        "/api/bag-items",
 		repository:  repositories.NewBagItemRepository(db),
-		parseID:     parseInt64ID,
+		parseID:     parseBagItemID,
 		readAccess:  ownerAccess,
 		writeAccess: ownerAccess,
 		scope:       scopeOwnedBagItem,
@@ -39,12 +39,7 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 		toModel: func(value BagItemRequest, _ int64) model.BagItem {
 			return bagItemModel(value)
 		},
-		updateFields: func(value BagItemRequest) map[string]any {
-			return map[string]any{
-				"ProductVariantID": value.ProductVariantID,
-				"Quantity":         value.Quantity,
-			}
-		},
+		updateFields: bagItemUpdates,
 		beforeCreate: func(ctx context.Context, db *gorm.DB, value BagItemRequest, userID int64) error {
 			return ensureOwnedBag(ctx, db, value.BagID, userID)
 		},

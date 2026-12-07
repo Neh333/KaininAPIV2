@@ -184,7 +184,7 @@ func TestDecodeCheckoutRequest(t *testing.T) {
 	request := httptest.NewRequest(
 		http.MethodPost,
 		"/api/checkout",
-		bytes.NewBufferString(`{"bag":{"bagId":7,"bagItems":[{"bagItemId":2,"bagId":7,"productVariantId":15,"quantity":3}]},"paymentMethod":"square-source-token","idempotencyKey":"request-123","customer":{"firstName":"A","lastName":"B","email":"a@example.com","address":{"addressLine1":"1 Main","locality":"Seattle","postalCode":"98101","country":"US"}}}`),
+		bytes.NewBufferString(`{"bag":{"bagId":7,"bagItems":[{"bagId":7,"productVariantId":15,"quantity":3}]},"paymentMethod":"square-source-token","idempotencyKey":"request-123","customer":{"firstName":"A","lastName":"B","email":"a@example.com","address":{"addressLine1":"1 Main","locality":"Seattle","postalCode":"98101","country":"US"}}}`),
 	)
 
 	decoded, err := decodeCheckoutRequest(httptest.NewRecorder(), request)
@@ -195,7 +195,7 @@ func TestDecodeCheckoutRequest(t *testing.T) {
 		t.Fatalf("decoded bag = %#v", decoded.Bag)
 	}
 	item := decoded.Bag.BagItems[0]
-	if item.BagItemID != 2 || item.BagID != 7 || item.ProductVariantID != 15 || item.Quantity != 3 {
+	if item.BagID != 7 || item.ProductVariantID != 15 || item.Quantity != 3 {
 		t.Fatalf("decoded bag item = %#v", item)
 	}
 	if decoded.PaymentMethod != "square-source-token" ||

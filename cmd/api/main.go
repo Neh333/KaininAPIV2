@@ -15,6 +15,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/neh333/KaininAPIV2/config"
+	"github.com/neh333/KaininAPIV2/internal/service/bagcleanup"
+	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	brevohandler "github.com/neh333/KaininAPIV2/internal/transport/http/brevo"
 	checkouthandler "github.com/neh333/KaininAPIV2/internal/transport/http/checkout"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/resources"
@@ -123,6 +125,10 @@ func main() {
 		),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+
+	cleanupContext, stopCleanup := context.WithCancel(context.Background())
+	defer stopCleanup()
+	go bagcleanup.New(repositories.NewBagRepository(db)).Run(cleanupContext)
 
 	logrus.WithFields(logrus.Fields{
 		"env":     serverConfig.Env,

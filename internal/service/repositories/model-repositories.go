@@ -2,6 +2,8 @@ package repositories
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/neh333/KaininAPIV2/internal/model"
 	"gorm.io/gorm"
@@ -13,6 +15,32 @@ type BagRepository struct {
 
 func NewBagRepository(db *gorm.DB) *BagRepository {
 	return &BagRepository{CrudRepository: NewCrudRepository[model.Bag](db)}
+}
+
+func (r *BagRepository) DeleteExpiredGuestBags(ctx context.Context, cutoff time.Time) (int64, error) {
+	var deletedBags int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		expiredBagIDs := tx.Model(&model.Bag{}).
+			Select("BagID").
+			Where("(UserID = ? OR UserID IS NULL) AND UpdatedAt <= ?", 0, cutoff)
+
+		if err := tx.Where("BagID IN (?)", expiredBagIDs).Delete(&model.BagItem{}).Error; err != nil {
+			return fmt.Errorf("delete items from expired guest bags: %w", err)
+		}
+
+		result := tx.
+			Where("(UserID = ? OR UserID IS NULL) AND UpdatedAt <= ?", 0, cutoff).
+			Delete(&model.Bag{})
+		if result.Error != nil {
+			return fmt.Errorf("delete expired guest bags: %w", result.Error)
+		}
+		deletedBags = result.RowsAffected
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return deletedBags, nil
 }
 
 type BagItemRepository struct {

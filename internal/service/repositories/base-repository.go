@@ -68,6 +68,12 @@ func (s *CrudRepository[T]) Delete(ctx context.Context, id any) (int, error) {
 	return int(result.RowsAffected), result.Error
 }
 
+func (s *CrudRepository[T]) Exists(ctx context.Context, id any) (bool, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(new(T)).Where(clause.Eq{Column: clause.PrimaryColumn, Value: id}).Count(&count).Error
+	return count > 0, err
+}
+
 func (s *CrudRepository[T]) ListScoped(ctx context.Context, scope QueryScope, limit, offset int) ([]T, error) {
 	query := s.db.WithContext(ctx).Model(new(T))
 	if scope != nil {

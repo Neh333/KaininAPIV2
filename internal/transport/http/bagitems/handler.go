@@ -26,9 +26,10 @@ type Handler struct {
 	bagRepo      *repositories.BagRepository
 }
 
-func RegisterRoutes(router chi.Router, db *gorm.DB, square *squareclient.Client) {
+func RegisterRoutes(router chi.Router, db *gorm.DB) {
 	handler := &Handler{
 		bagItemsRepo: repositories.NewBagItemRepository(db),
+		bagRepo:      repositories.NewBagRepository(db),
 	}
 	router.Get("/api/bagitems/user/{userID}", handler.GetUserBagItems)
 	router.Post("/api/bagitems/add", handler.AddBagItem)
@@ -37,64 +38,70 @@ func RegisterRoutes(router chi.Router, db *gorm.DB, square *squareclient.Client)
 }
 
 func (h *Handler) GetUserBagItems(w http.ResponseWriter, r *http.Request) {
-	userID := chi.URLParam(r, "userID")
-
+	http.Error(w, "Listing bag items is not implemented", http.StatusNotImplemented)
 }
 
 func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {
-	bagitemID := chi.URLParam(r, "id")
-	if bagitemID == "" {
-		request, err := decodeBagItemRequest(w, r)
-		if err != nil {
-			var maxBytesError *http.MaxBytesError
-			if errors.As(err, &maxBytesError) {
-				http.Error(w, "Bag item request is too large", http.StatusRequestEntityTooLarge)
-				return
-			}
-			http.Error(w, "Invalid bag item request", http.StatusBadRequest)
+	request, err := decodeBagItemRequest(w, r)
+	if err != nil {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			http.Error(w, "Bag item request is too large", http.StatusRequestEntityTooLarge)
 			return
 		}
-		var bagexists bool
-		realtedBag, err := h.bagRepo.FindByUserID(r.Context(), request.UserID)
-		bagexists, err = h.bagRepo.ExistsForUser(r.Context(), User)
-
-		if !bagexists {
-			if !request.IsGuestBag { // If the bag does not exist and non user, create a new bag from strcitcly session ID and add the item to it
-				newBag := model.Bag{
-					CreatedAt: time.Now(),
-					UpdatedAt: time.Now(),
-					SessionID: request.SessionID,
-				}
-				err = h.bagRepo.Create(r.Context(), &newBag)
-				if err != nil {
-					http.Error(w, fmt.Sprintf("Failed to create new bag: %v", err), http.StatusInternalServerError)
-					return
-				}
-				h.bagItemsRepo.Create(r.Context(), &model.BagItem{
-					BagID:            newBag.BagID,
-					ProductVariantID: request.ProductVariantID,
-					Quantity:         request.Quantity,
-				})
-			}
-		} else {
-			newBag := model.Bag{
-				UserID:    *request.UserID,
-				CreatedAt: time.Now(),
-				UpdatedAt: time.Now(),
-				SessionID: request.SessionID,
-			}
-			err = h.bagRepo.Create(r.Context(), &newBag)
-			if err != nil {
-				http.Error(w, fmt.Sprintf("Failed to create new bag: %v", err), http.StatusInternalServerError)
-				return
-			}
-			h.bagItemsRepo.Create(r.Context(), &model.BagItem{
-				BagID:            *request.BagID,
-				ProductVariantID: request.ProductVariantID,
-				Quantity:         request.Quantity,
-			})
-		}
+		http.Error(w, "Invalid bag item request", http.StatusBadRequest)
+		return
 	}
+
+	isUserBag := request.IsUserBag || request.UserID != nil
+	if isUserBag && request.UserID == nil {
+		http.Error(w, "userId is required for a user bag", http.StatusBadRequest)
+		return
+	}
+	if !isUserBag && request.SessionID == "" {
+		http.Error(w, "sessionId is required for a guest bag", http.StatusBadRequest)
+		return
+	}
+
+	var bag model.Bag
+	if isUserBag {
+		bag, err = h.bagRepo.FindByUserID(r.Context(), *request.UserID)
+	} else {
+		bag, err = h.bagRepo.FindBySessionID(r.Context(), request.SessionID)
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		bag = model.Bag{
+			SessionID: request.SessionID,
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		}
+		if isUserBag {
+			bag.UserID = *request.UserID
+		}
+		if err = h.bagRepo.Create(r.Context(), &bag); err != nil {
+			http.Error(w, fmt.Sprintf("Failed to create bag: %v", err), http.StatusInternalServerError)
+			return
+		}
+	} else if err != nil {
+		http.Error(w, fmt.Sprintf("Failed to retrieve bag: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	bagItem := &model.BagItem{
+		BagID:            bag.BagID,
+		ProductVariantID: request.ProductVariantID,
+		Quantity:         request.Quantity,
+	}
+	if err := h.bagItemsRepo.Create(r.Context(), bagItem); err != nil {
+		http.Error(w, fmt.Sprintf("Failed to add bag item: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusCreated)
+}
+
+func (h *Handler) RemoveBagItem(w http.ResponseWriter, r *http.Request) {
+	http.Error(w, "Removing bag items is not implemented", http.StatusNotImplemented)
 }
 
 func decodeBagItemRequest(w http.ResponseWriter, r *http.Request) (addBagItemRequest, error) {

@@ -5,5 +5,5 @@ type addBagItemRequest struct {
 	ProductVariantID int64  `json:"productVariantId"`
 	Quantity         int64  `json:"quantity"`
 	SessionID        string `json:"sessionId"`
-	IsGuestBag       bool   `json:"isUserBag"`
+	IsUserBag        bool   `json:"isUserBag"`
 }

@@ -17,15 +17,27 @@ func NewBagRepository(db *gorm.DB) *BagRepository {
 	return &BagRepository{CrudRepository: NewCrudRepository[model.Bag](db)}
 }
 
-func (r *BagRepository) FindByUserID(ctx context.Context, userID *int64) (model.Bag, error) {
+func (r *BagRepository) FindByUserID(ctx context.Context, userID int64) (model.Bag, error) {
 	var bag model.Bag
-	err := r.db.WithContext(ctx).Where("user_id = ?", userID).Take(&bag).Error
+	err := r.db.WithContext(ctx).Where("UserID = ?", userID).Take(&bag).Error
 	return bag, err
 }
 func (r *BagRepository) FindBySessionID(ctx context.Context, sessionID string) (model.Bag, error) {
 	var bag model.Bag
-	err := r.db.WithContext(ctx).Where("session_id = ?", sessionID).Take(&bag).Error
+	err := r.db.WithContext(ctx).Where("SessionID = ?", sessionID).Take(&bag).Error
 	return bag, err
+}
+
+func (r *BagRepository) ExistsForUser(ctx context.Context, userID int64) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&model.Bag{}).Where("UserID = ?", userID).Count(&count).Error
+	return count > 0, err
+}
+
+func (r *BagRepository) ExistsForSession(ctx context.Context, sessionID string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&model.Bag{}).Where("SessionID = ?", sessionID).Count(&count).Error
+	return count > 0, err
 }
 
 func (r *BagRepository) DeleteExpiredGuestBags(ctx context.Context, cutoff time.Time) (int64, error) {

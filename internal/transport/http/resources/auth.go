@@ -5,10 +5,15 @@ import (
 	"strings"
 
 	"github.com/supertokens/supertokens-golang/recipe/session"
+	"github.com/supertokens/supertokens-golang/recipe/session/sessmodels"
 )
 
 func SessionMiddleware(next http.Handler, authPath string) http.Handler {
 	verified := session.VerifySession(nil, next.ServeHTTP)
+	sessionOptional := false
+	verifiedOptional := session.VerifySession(&sessmodels.VerifySessionOptions{
+		SessionRequired: &sessionOptional,
+	}, next.ServeHTTP)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimSuffix(r.URL.Path, "/")
 		if path == "/docs" || path == "/openapi.json" ||
@@ -19,8 +24,16 @@ func SessionMiddleware(next http.Handler, authPath string) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if isOptionalSessionRoute(r.Method, path) {
+			verifiedOptional(w, r)
+			return
+		}
 		verified(w, r)
 	})
+}
+
+func isOptionalSessionRoute(method, path string) bool {
+	return method == http.MethodPost && path == "/api/checkout"
 }
 
 func isPublicWebhook(method, path string) bool {

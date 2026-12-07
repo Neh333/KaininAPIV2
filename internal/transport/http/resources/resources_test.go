@@ -24,16 +24,16 @@ func TestResponseDTOsOmitAuthenticationSecrets(t *testing.T) {
 		{
 			name: "user",
 			value: userResponse(model.User{
-				Email:             "user@example.com",
-				SupertokensUserID: "super-secret-user-id",
-				SquareCustomerID:  &squareCustomerID,
+				Email:                   "user@example.com",
+				SupertokensUserID:       "super-secret-user-id",
+				SquareCustomerProfileID: &squareCustomerID,
 			}),
 			secret: "super-secret-user-id",
 		},
 		{
 			name: "user square customer mapping",
 			value: userResponse(model.User{
-				SquareCustomerID: &squareCustomerID,
+				SquareCustomerProfileID: &squareCustomerID,
 			}),
 			secret: "private-square-customer-id",
 		},
@@ -266,8 +266,27 @@ func TestBagItemModelUsesCurrentDatabaseFields(t *testing.T) {
 			t.Errorf("bag item model is missing column %q", column)
 		}
 	}
+
 	if _, ok := parsed.FieldsByDBName["ProductID"]; ok {
 		t.Error("bag item model still contains the obsolete ProductID column")
+	}
+}
+
+func TestUserModelUsesSquareCustomerProfileColumn(t *testing.T) {
+	var cache sync.Map
+	parsed, err := schema.Parse(&model.User{}, &cache, schema.NamingStrategy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	field := parsed.FieldsByName["SquareCustomerProfileID"]
+	if field == nil {
+		t.Fatal("SquareCustomerProfileID field is missing from the user model")
+	}
+	if field.DBName != "SquareCustomerProfileID" {
+		t.Fatalf("Square customer profile field maps to %q", field.DBName)
+	}
+	if parsed.FieldsByName["SquareCustomerID"] != nil {
+		t.Fatal("obsolete SquareCustomerID field is still present")
 	}
 }
 

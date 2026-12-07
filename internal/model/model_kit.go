@@ -97,19 +97,19 @@ type Role struct {
 }
 
 type User struct {
-	UserID            int64     `gorm:"column:UserID;primaryKey;autoIncrement"`
-	Email             string    `gorm:"column:Email"`
-	FirstName         string    `gorm:"column:FirstName"`
-	LastName          string    `gorm:"column:LastName"`
-	IsAdmin           bool      `gorm:"column:IsAdmin"`
-	PhoneNumber       string    `gorm:"column:PhoneNumber"`
-	CreatedAt         time.Time `gorm:"column:CreatedAt"`
-	RoleID            int64     `gorm:"column:RoleID"`
-	SignupMethod      string    `gorm:"column:SignupMethod"`
-	PhoneVerified     bool      `gorm:"column:PhoneVerified"`
-	LastLogin         time.Time `gorm:"column:LastLogin"`
-	SupertokensUserID string    `gorm:"column:supertokens_user_id"`
-	SquareCustomerID  *string   `gorm:"column:SquareCustomerID"`
+	UserID                  int64     `gorm:"column:UserID;primaryKey;autoIncrement"`
+	Email                   string    `gorm:"column:Email"`
+	FirstName               string    `gorm:"column:FirstName"`
+	LastName                string    `gorm:"column:LastName"`
+	IsAdmin                 bool      `gorm:"column:IsAdmin"`
+	PhoneNumber             string    `gorm:"column:PhoneNumber"`
+	CreatedAt               time.Time `gorm:"column:CreatedAt"`
+	RoleID                  int64     `gorm:"column:RoleID"`
+	SignupMethod            string    `gorm:"column:SignupMethod"`
+	PhoneVerified           bool      `gorm:"column:PhoneVerified"`
+	LastLogin               time.Time `gorm:"column:LastLogin"`
+	SupertokensUserID       string    `gorm:"column:supertokens_user_id"`
+	SquareCustomerProfileID *string   `gorm:"column:SquareCustomerProfileID"`
 }
 
 // NullString is a helper wrapper around sql.NullString that handles the null case of the value when marshalling to JSON.

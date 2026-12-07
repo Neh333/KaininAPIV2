@@ -136,6 +136,19 @@ func (r *UserRepository) FindBySuperTokensUserID(ctx context.Context, userID str
 	return user, err
 }
 
+func (r *UserRepository) SetSquareCustomerProfileID(ctx context.Context, userID int64, profileID string) error {
+	rowsAffected, err := r.UpdateFieldsScoped(ctx, userID, map[string]any{
+		"SquareCustomerProfileID": profileID,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if rowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
 //thought it was a good idea but oprob should not do this
 // type AllRepositories struct {
 // 	BagRepository                    *BagRepository

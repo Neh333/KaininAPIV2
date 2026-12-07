@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -18,8 +19,12 @@ import (
 	brevohandler "github.com/neh333/KaininAPIV2/internal/transport/http/brevo"
 	checkouthandler "github.com/neh333/KaininAPIV2/internal/transport/http/checkout"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/resources"
-	squarehandler "github.com/neh333/KaininAPIV2/internal/transport/http/square"
+	squarecustomerhandler "github.com/neh333/KaininAPIV2/internal/transport/http/squarecustomer"
+	squarewebhookhandler "github.com/neh333/KaininAPIV2/internal/transport/http/squarewebhook"
 	"github.com/sirupsen/logrus"
+	"github.com/square/square-go-sdk/v5"
+	squareclient "github.com/square/square-go-sdk/v5/client"
+	"github.com/square/square-go-sdk/v5/option"
 	"github.com/supertokens/supertokens-golang/recipe/emailpassword"
 	"github.com/supertokens/supertokens-golang/recipe/multitenancy"
 	"github.com/supertokens/supertokens-golang/recipe/session"
@@ -87,14 +92,20 @@ func main() {
 	apiConfig.DocsRenderer = huma.DocsRendererScalar
 	api := humachi.New(router, apiConfig)
 	resources.RegisterRoutes(api, db)
-	squarehandler.RegisterRoutes(
+	squarewebhookhandler.RegisterRoutes(
 		router,
 		db,
 		serverConfig.SquareWebhookSignatureKey,
 		serverConfig.SquareWebhookNotificationURL,
 	)
 
-	checkouthandler.RegisterRoutes(router, db)
+	sqClient := squareclient.NewClient(
+		option.WithToken(os.Getenv("SQUARE_TOKEN")),
+		option.WithBaseURL(square.Environments.Sandbox), // Use square.Environments.Production for live
+	)
+
+	squarecustomerhandler.RegisterRoutes(router, db, sqClient)
+	checkouthandler.RegisterRoutes(router, db, sqClient)
 	brevohandler.RegisterRoutes(router, serverConfig.BrevoAPIKey)
 
 	port := serverConfig.Port

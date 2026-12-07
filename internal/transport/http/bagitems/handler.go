@@ -33,7 +33,7 @@ func RegisterRoutes(router chi.Router, db *gorm.DB) {
 	}
 	router.Get("/api/bagitems/user/{userID}", handler.GetUserBagItems)
 	router.Post("/api/bagitems/add", handler.AddBagItem)
-	router.Delete("/api/bagitems/remove/{bagID}/{productVariantID}/{quantity}", handler.RemoveBagItemQuanity)
+	router.Delete("/api/bagitems/remove", handler.RemoveBagItemByAmount)
 }
 
 func (h *Handler) GetUserBagItems(w http.ResponseWriter, r *http.Request) {
@@ -104,12 +104,51 @@ func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func (h *Handler) RemoveBagItemQuanity(w http.ResponseWriter, r *http.Request) {
-	http.Error(w, "Removing bag items is not implemented", http.StatusNotImplemented)
+func (h *Handler) RemoveBagItemByAmount(w http.ResponseWriter, r *http.Request) {
+	request, err := decodeRemoveBagItemByAmountRequest(w, r)
+	if err != nil {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			http.Error(w, "Bag item request is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "Invalid bag item request", http.StatusBadRequest)
+		return
+	}
+
+	if request.BagID < 1 || request.ProductVariantID < 1 || request.Quantity < 1 {
+		http.Error(w, "bagId, productVariantId, and quantity must be positive", http.StatusBadRequest)
+		return
+	}
+
+	found, err := h.bagItemsRepo.RemoveQuantity(
+		r.Context(),
+		request.BagID,
+		request.ProductVariantID,
+		request.Quantity,
+	)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("Failed to remove bag item quantity: %v", err), http.StatusInternalServerError)
+		return
+	}
+	if !found {
+		http.Error(w, "Bag item does not exist", http.StatusNotFound)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }
 
-func decodeBagItemRequest(w http.ResponseWriter, r *http.Request) (addBagItemRequest, error) {
-	var request addBagItemRequest
+func decodeBagItemRequest(w http.ResponseWriter, r *http.Request) (BagItemRequest, error) {
+	return decodeJSONRequest[BagItemRequest](w, r)
+}
+
+func decodeRemoveBagItemByAmountRequest(w http.ResponseWriter, r *http.Request) (removeBagItemByAmount, error) {
+	return decodeJSONRequest[removeBagItemByAmount](w, r)
+}
+
+func decodeJSONRequest[T any](w http.ResponseWriter, r *http.Request) (T, error) {
+	var request T
 	if r.Body == nil {
 		return request, errEmptyBagItemRequest
 	}
@@ -117,13 +156,13 @@ func decodeBagItemRequest(w http.ResponseWriter, r *http.Request) (addBagItemReq
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBagItemRequestBody))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		return addBagItemRequest{}, fmt.Errorf("decode request body: %w", err)
+		return request, fmt.Errorf("decode request body: %w", err)
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		if err == nil {
-			return addBagItemRequest{}, errMultipleBagItemJSONValues
+			return request, errMultipleBagItemJSONValues
 		}
-		return addBagItemRequest{}, fmt.Errorf("decode trailing request body data: %w", err)
+		return request, fmt.Errorf("decode trailing request body data: %w", err)
 	}
 
 	return request, nil

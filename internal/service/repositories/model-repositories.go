@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -115,6 +116,50 @@ WHEN NOT MATCHED THEN
 			item.ProductVariantID,
 			item.Quantity,
 		).Error
+}
+
+func (r *BagItemRepository) RemoveQuantity(
+	ctx context.Context,
+	bagID int64,
+	productVariantID int64,
+	amount int64,
+) (bool, error) {
+	found := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var currentQuantity int64
+		err := tx.Raw(
+			`SELECT [Quantity]
+FROM [dbo].[BagItems] WITH (UPDLOCK, ROWLOCK)
+WHERE [BagID] = ? AND [ProductVariantID] = ?`,
+			bagID,
+			productVariantID,
+		).Row().Scan(&currentQuantity)
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read bag item quantity: %w", err)
+		}
+		found = true
+
+		if currentQuantity <= amount {
+			return tx.Exec(
+				"DELETE FROM [dbo].[BagItems] WHERE [BagID] = ? AND [ProductVariantID] = ?",
+				bagID,
+				productVariantID,
+			).Error
+		}
+		return tx.Exec(
+			"UPDATE [dbo].[BagItems] SET [Quantity] = [Quantity] - ? WHERE [BagID] = ? AND [ProductVariantID] = ?",
+			amount,
+			bagID,
+			productVariantID,
+		).Error
+	})
+	if err != nil {
+		return false, fmt.Errorf("remove quantity from bag item: %w", err)
+	}
+	return found, nil
 }
 
 func (r *BagItemRepository) GetByIDScoped(ctx context.Context, id any, scope QueryScope) (model.BagItem, error) {

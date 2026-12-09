@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -59,20 +60,21 @@ func main() {
 	if err != nil {
 		logrus.WithError(err).Fatal("Failed to create the Key Vault client")
 	}
-	connectionStringResponse, err := azSecertsclient.GetSecret(
-		context.Background(),
-		"KaininStoreUSDBConnString",
-		"",
-		nil,
-	)
-	if err != nil {
-		logrus.WithError(err).Fatal("Failed to get the database connection string")
-	}
-	if connectionStringResponse.Value == nil {
-		logrus.Fatal("The database connection string secret is empty")
-	}
+	// connectionStringResponse, err := azSecertsclient.GetSecret(
+	// 	context.Background(),
+	// 	"KaininStoreUSDBConnString",
+	// 	"",
+	// 	nil,
+	// )
+	// if err != nil {
+	// 	logrus.WithError(err).Fatal("Failed to get the database connection string")
+	// }
+	// if connectionStringResponse.Value == nil {
+	// 	logrus.Fatal("The database connection string secret is empty")
+	// }
 
-	db, err := gorm.Open(sqlserver.Open(*connectionStringResponse.Value), &gorm.Config{})
+	// db, err := gorm.Open(sqlserver.Open(*connectionStringResponse.Value), &gorm.Config{})
+	db, err := gorm.Open(sqlserver.Open(os.Getenv("MONSTER_DB_CONNECTION_STRING")), &gorm.Config{})
 	if err != nil {
 		logrus.WithError(err).Fatal("Failed to connect to SQL Server")
 	}

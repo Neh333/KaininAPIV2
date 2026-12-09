@@ -42,6 +42,17 @@ func (h *Handler) GetBagItems(w http.ResponseWriter, r *http.Request) {
 	if request.UserID != nil || request.SessionID != "" {
 		userbag, err := h.bagRepo.GetByID(r.Context(), request.UserID)
 
+	} else {
+		sessionBag, err := h.bagRepo.GetBySessionID(r.Context(), request.SessionID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to retrieve bag: %v", err), http.StatusInternalServerError)
+			return
+		}
+		bagItems, err := h.bagItemsRepo.GetByBagID(r.Context(), sessionBag.BagID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Failed to retrieve bag items: %v", err), http.StatusInternalServerError)
+			return
+		}
 	}
 
 }

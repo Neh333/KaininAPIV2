@@ -13,3 +13,12 @@ type removeBagItemByAmount struct {
 	ProductVariantID int64 `json:"productVariantId"`
 	Quantity         int64 `json:"quantity"`
 }
+
+type BagItemDTO struct {
+	ProductVariantID int64 `json:"productVariantId"`
+	Quantity         int64 `json:"quantity"`
+}
+
+type BagItemResponse struct {
+	BagItems []BagItemDTO `json:"bagItems"`
+}

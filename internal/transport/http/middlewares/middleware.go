@@ -2,11 +2,11 @@ package middlewares
 
 import "net/http"
 
-type Middleware func(http.HandlerFunc) http.HandlerFunc
+type Middleware func(http.Handler) http.Handler
 
-func ChainMiddlewares(h http.HandlerFunc, middlewares ...Middleware) http.HandlerFunc {
+func ChainMiddlewares(handler http.Handler, middlewares ...Middleware) http.Handler {
 	for i := len(middlewares) - 1; i >= 0; i-- {
-		h = middlewares[i](h)
+		handler = middlewares[i](handler)
 	}
-	return h
+	return handler
 }

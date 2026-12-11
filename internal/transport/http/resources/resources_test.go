@@ -242,7 +242,7 @@ func TestOrderModelUsesFrontendOrderFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, column := range []string{"OrderStatusID", "ExpectedArrivalDate"} {
+	for _, column := range []string{"OrderStatusID", "ExpectedArrivalDate", "EasyPostShipmentID"} {
 		if _, ok := parsed.FieldsByDBName[column]; !ok {
 			t.Errorf("order model is missing column %q", column)
 		}

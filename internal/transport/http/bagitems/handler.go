@@ -1,9 +1,12 @@
 package bagitems
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -29,32 +32,43 @@ func RegisterRoutes(router chi.Router, db *gorm.DB) {
 }
 
 func (h *Handler) GetBagItems(w http.ResponseWriter, r *http.Request) {
-	request, err := decodeBagItemRequest(w, r)
-	if err != nil {
-		var maxBytesError *http.MaxBytesError
-		if errors.As(err, &maxBytesError) {
-			http.Error(w, "Bag item request is too large", http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "Invalid bag item request", http.StatusBadRequest)
+	userID, err := strconv.ParseInt(chi.URLParam(r, "userID"), 10, 64)
+	if err != nil || userID < 1 {
+		http.Error(w, "Invalid userID", http.StatusBadRequest)
 		return
 	}
-	if request.UserID != nil || request.SessionID != "" {
-		userbag, err := h.bagRepo.GetByID(r.Context(), request.UserID)
 
-	} else {
-		sessionBag, err := h.bagRepo.GetBySessionID(r.Context(), request.SessionID)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("Failed to retrieve bag: %v", err), http.StatusInternalServerError)
-			return
-		}
-		bagItems, err := h.bagItemsRepo.GetByBagID(r.Context(), sessionBag.BagID)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("Failed to retrieve bag items: %v", err), http.StatusInternalServerError)
-			return
-		}
+	bag, err := h.bagRepo.FindByUserID(r.Context(), userID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		http.Error(w, "Bag not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Failed to retrieve bag", http.StatusInternalServerError)
+		return
 	}
 
+	items, err := h.bagItemsRepo.GetByBagID(r.Context(), bag.BagID)
+	if err != nil {
+		http.Error(w, "Failed to retrieve bag items", http.StatusInternalServerError)
+		return
+	}
+
+	response := BagItemResponse{
+		BagItems: make([]BagItemDTO, 0, len(items)),
+	}
+	for _, item := range items {
+		response.BagItems = append(response.BagItems, BagItemDTO{
+			ProductVariantID: item.ProductVariantID,
+			Quantity:         item.Quantity,
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		log.Printf("failed to write bag items response: %v", err)
+	}
 }
 
 func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {

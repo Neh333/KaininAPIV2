@@ -69,6 +69,7 @@ type Order struct {
 	ExpectedArrivalDate time.Time `gorm:"column:ExpectedArrivalDate"`
 	OrderDate           time.Time `gorm:"column:OrderDate"`
 	Amount              float64   `gorm:"column:Amount"`
+	EasyPostShipmentID  int64     `gorm:"column:EasyPostShipmentID;not null"`
 }
 
 type OrderStatus struct {

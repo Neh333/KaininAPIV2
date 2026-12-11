@@ -84,6 +84,12 @@ func (r *BagItemRepository) Create(ctx context.Context, item *model.BagItem) err
 	return r.db.WithContext(ctx).Create(item).Error
 }
 
+func (r *BagItemRepository) GetByBagID(ctx context.Context, bagID int64) ([]model.BagItem, error) {
+	items := make([]model.BagItem, 0)
+	err := r.db.WithContext(ctx).Where("BagID = ?", bagID).Find(&items).Error
+	return items, err
+}
+
 func (r *BagItemRepository) ListScoped(
 	ctx context.Context,
 	scope QueryScope,
@@ -272,6 +278,35 @@ type OrderRepository struct {
 	*CrudRepository[model.Order]
 }
 
+func (r *OrderRepository) FindByCustomerID(ctx context.Context, customerID int64) ([]model.Order, error) {
+	orders := make([]model.Order, 0)
+	err := r.db.WithContext(ctx).Where("CustomerID = ?", customerID).Find(&orders).Error
+	return orders, err
+}
+
+func (r *OrderRepository) FindByCustomerIDAndStatusID(
+	ctx context.Context,
+	customerID int64,
+	statusID int64,
+) ([]model.Order, error) {
+	orders := make([]model.Order, 0)
+	err := r.db.WithContext(ctx).
+		Where("CustomerID = ? AND OrderStatusID = ?", customerID, statusID).
+		Find(&orders).Error
+	return orders, err
+}
+
+func (r *OrderRepository) GetByEasyPostShipmentID(
+	ctx context.Context,
+	easyPostShipmentID int64,
+) (model.Order, error) {
+	var order model.Order
+	err := r.db.WithContext(ctx).
+		Where("EasyPostShipmentID = ?", easyPostShipmentID).
+		Take(&order).Error
+	return order, err
+}
+
 func NewOrderRepository(db *gorm.DB) *OrderRepository {
 	return &OrderRepository{CrudRepository: NewCrudRepository[model.Order](db)}
 }
@@ -286,6 +321,12 @@ func NewOrderItemRepository(db *gorm.DB) *OrderItemRepository {
 
 type OrderStatusRepository struct {
 	*CrudRepository[model.OrderStatus]
+}
+
+func (r *OrderStatusRepository) FindByName(ctx context.Context, name string) (model.OrderStatus, error) {
+	var status model.OrderStatus
+	err := r.db.WithContext(ctx).Where("OrderStatusName = ?", name).Take(&status).Error
+	return status, err
 }
 
 func NewOrderStatusRepository(db *gorm.DB) *OrderStatusRepository {

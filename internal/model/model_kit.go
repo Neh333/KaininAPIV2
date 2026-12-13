@@ -55,11 +55,12 @@ type OptionValue struct {
 }
 
 type OrderItem struct {
-	OrderItemID int64   `gorm:"column:OrderItemID;primaryKey;autoIncrement"`
-	OrderID     int64   `gorm:"column:OrderID"`
-	ProductID   int64   `gorm:"column:ProductID"`
-	Quantity    int64   `gorm:"column:Quantity"`
-	UnitPrice   float64 `gorm:"column:UnitPrice"`
+	OrderItemID      int64   `gorm:"column:OrderItemID;primaryKey;autoIncrement"`
+	OrderID          int64   `gorm:"column:OrderID"`
+	ProductID        int64   `gorm:"column:ProductID"`
+	Quantity         int64   `gorm:"column:Quantity"`
+	UnitPrice        float64 `gorm:"column:UnitPrice"`
+	ProductVariantID *int64  `gorm:"column:ProductVariantID;type:int"`
 }
 
 type Order struct {
@@ -76,6 +77,20 @@ type OrderStatus struct {
 	OrderStatusID   int64  `gorm:"column:OrderStatusID;primaryKey;autoIncrement"`
 	OrderStatusName string `gorm:"column:OrderStatusName"`
 	Description     string `gorm:"column:Description"`
+}
+
+type Return struct {
+	ReturnID           int64   `gorm:"column:ReturnID;primaryKey"`
+	OrderID            int64   `gorm:"column:OrderID"`
+	OrderStatusID      int64   `gorm:"column:OrderStatusID"`
+	EasyPostShipmentID int64   `gorm:"column:EasyPostShipmentID"`
+	Amount             float64 `gorm:"column:Amount"`
+}
+
+type ReturnItem struct {
+	ReturnItemID int64 `gorm:"column:ReturnItemID;primaryKey;autoIncrement"`
+	ReturnID     int64 `gorm:"column:ReturnID"`
+	OrderItemID  int64 `gorm:"column:OrderItemID"`
 }
 
 type ProductOption struct {

@@ -1,0 +1,1 @@
+DO not automatically make tests you can make temporary tests for debugigng but do not make persiting test 

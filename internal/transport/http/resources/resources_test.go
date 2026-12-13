@@ -177,6 +177,10 @@ func TestRegisterRoutesBuildsOpenAPISpec(t *testing.T) {
 		"/api/order-items/{id}",
 		"/api/order-statuses",
 		"/api/order-statuses/{id}",
+		"/api/returns",
+		"/api/returns/{id}",
+		"/api/return-items",
+		"/api/return-items/{id}",
 		"/api/product-options",
 		"/api/product-options/{id}",
 		"/api/products",
@@ -214,6 +218,8 @@ func TestGORMModelsHavePrimaryKeysForCRUD(t *testing.T) {
 		{name: "order item", value: &model.OrderItem{}, field: "OrderItemID"},
 		{name: "order", value: &model.Order{}, field: "OrderID"},
 		{name: "order status", value: &model.OrderStatus{}, field: "OrderStatusID"},
+		{name: "return", value: &model.Return{}, field: "ReturnID"},
+		{name: "return item", value: &model.ReturnItem{}, field: "ReturnItemID"},
 		{name: "product option", value: &model.ProductOption{}, field: "ProductOptionID"},
 		{name: "product", value: &model.Product{}, field: "ProductID"},
 		{name: "product variation", value: &model.ProductVariation{}, field: "ProductVariationID"},
@@ -232,6 +238,22 @@ func TestGORMModelsHavePrimaryKeysForCRUD(t *testing.T) {
 				t.Fatalf("primary key = %v, want %q", parsed.PrioritizedPrimaryField, tt.field)
 			}
 		})
+	}
+}
+
+func TestOrderItemModelUsesNullableProductVariantColumn(t *testing.T) {
+	var cache sync.Map
+	parsed, err := schema.Parse(&model.OrderItem{}, &cache, schema.NamingStrategy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	field := parsed.FieldsByName["ProductVariantID"]
+	if field == nil {
+		t.Fatal("ProductVariantID field is missing from the order item model")
+	}
+	if field.DBName != "ProductVariantID" || field.NotNull {
+		t.Fatalf("ProductVariantID field = DB name %q, not null %t", field.DBName, field.NotNull)
 	}
 }
 

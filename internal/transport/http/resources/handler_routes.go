@@ -125,6 +125,38 @@ func RegisterRoutes(api huma.API, db *gorm.DB) {
 		delete:       true,
 	})
 
+	registerResource(api, db, resourceSpec[model.Return, ReturnRequest, ReturnResponse]{
+		repository:   repositories.NewReturnRepository(db),
+		name:         "returns",
+		path:         "/api/returns",
+		parseID:      parseInt64ID,
+		readAccess:   ownerOrAdminAccess,
+		writeAccess:  adminAccess,
+		scope:        scopeOwnedReturn,
+		toResponse:   returnResponse,
+		toModel:      func(value ReturnRequest, _ int64) model.Return { return returnModel(value) },
+		updateFields: returnUpdates,
+		create:       true,
+		update:       true,
+		delete:       true,
+	})
+
+	registerResource(api, db, resourceSpec[model.ReturnItem, ReturnItemRequest, ReturnItemResponse]{
+		repository:   repositories.NewReturnItemRepository(db),
+		name:         "return-items",
+		path:         "/api/return-items",
+		parseID:      parseInt64ID,
+		readAccess:   ownerOrAdminAccess,
+		writeAccess:  adminAccess,
+		scope:        scopeOwnedReturnItem,
+		toResponse:   returnItemResponse,
+		toModel:      func(value ReturnItemRequest, _ int64) model.ReturnItem { return returnItemModel(value) },
+		updateFields: returnItemUpdates,
+		create:       true,
+		update:       true,
+		delete:       true,
+	})
+
 	registerResource(api, db, resourceSpec[model.ProductOption, ProductOptionRequest, ProductOptionResponse]{
 		repository:   repositories.NewProductOptionRepository(db),
 		name:         "product-options",

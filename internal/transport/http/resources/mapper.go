@@ -98,20 +98,22 @@ func optionValueUpdates(value OptionValueRequest) map[string]any {
 
 func orderItemResponse(value model.OrderItem) OrderItemResponse {
 	return OrderItemResponse{
-		OrderItemID: value.OrderItemID,
-		OrderID:     value.OrderID,
-		ProductID:   value.ProductID,
-		Quantity:    value.Quantity,
-		UnitPrice:   value.UnitPrice,
+		OrderItemID:      value.OrderItemID,
+		OrderID:          value.OrderID,
+		ProductID:        value.ProductID,
+		Quantity:         value.Quantity,
+		UnitPrice:        value.UnitPrice,
+		ProductVariantID: value.ProductVariantID,
 	}
 }
 
 func orderItemModel(value OrderItemRequest) model.OrderItem {
 	return model.OrderItem{
-		OrderID:   value.OrderID,
-		ProductID: value.ProductID,
-		Quantity:  value.Quantity,
-		UnitPrice: value.UnitPrice,
+		OrderID:          value.OrderID,
+		ProductID:        value.ProductID,
+		Quantity:         value.Quantity,
+		UnitPrice:        value.UnitPrice,
+		ProductVariantID: value.ProductVariantID,
 	}
 }
 
@@ -119,6 +121,7 @@ func orderItemUpdates(value OrderItemRequest) map[string]any {
 	return map[string]any{
 		"OrderID": value.OrderID, "ProductID": value.ProductID,
 		"Quantity": value.Quantity, "UnitPrice": value.UnitPrice,
+		"ProductVariantID": value.ProductVariantID,
 	}
 }
 
@@ -166,6 +169,54 @@ func orderStatusModel(value OrderStatusRequest) model.OrderStatus {
 
 func orderStatusUpdates(value OrderStatusRequest) map[string]any {
 	return map[string]any{"OrderStatusName": value.OrderStatusName, "Description": value.Description}
+}
+
+func returnResponse(value model.Return) ReturnResponse {
+	return ReturnResponse{
+		ReturnID:           value.ReturnID,
+		OrderID:            value.OrderID,
+		OrderStatusID:      value.OrderStatusID,
+		EasyPostShipmentID: value.EasyPostShipmentID,
+		Amount:             value.Amount,
+	}
+}
+
+func returnModel(value ReturnRequest) model.Return {
+	return model.Return{
+		ReturnID:           value.ReturnID,
+		OrderID:            value.OrderID,
+		OrderStatusID:      value.OrderStatusID,
+		EasyPostShipmentID: value.EasyPostShipmentID,
+		Amount:             value.Amount,
+	}
+}
+
+func returnUpdates(value ReturnRequest) map[string]any {
+	return map[string]any{
+		"OrderID": value.OrderID, "OrderStatusID": value.OrderStatusID,
+		"EasyPostShipmentID": value.EasyPostShipmentID, "Amount": value.Amount,
+	}
+}
+
+func returnItemResponse(value model.ReturnItem) ReturnItemResponse {
+	return ReturnItemResponse{
+		ReturnItemID: value.ReturnItemID,
+		ReturnID:     value.ReturnID,
+		OrderItemID:  value.OrderItemID,
+	}
+}
+
+func returnItemModel(value ReturnItemRequest) model.ReturnItem {
+	return model.ReturnItem{
+		ReturnID:    value.ReturnID,
+		OrderItemID: value.OrderItemID,
+	}
+}
+
+func returnItemUpdates(value ReturnItemRequest) map[string]any {
+	return map[string]any{
+		"ReturnID": value.ReturnID, "OrderItemID": value.OrderItemID,
+	}
 }
 
 func productOptionResponse(value model.ProductOption) ProductOptionResponse {

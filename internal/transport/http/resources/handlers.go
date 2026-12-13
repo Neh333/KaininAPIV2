@@ -413,6 +413,26 @@ func scopeOwnedOrderItem(query *gorm.DB, userID int64) *gorm.DB {
 	return query.Where("OrderID IN (?)", ownedOrders)
 }
 
+func scopeOwnedReturn(query *gorm.DB, userID int64) *gorm.DB {
+	ownedOrders := query.Session(&gorm.Session{NewDB: true}).
+		Model(&model.Order{}).
+		Select("OrderID").
+		Where("CustomerID = ?", userID)
+	return query.Where("OrderID IN (?)", ownedOrders)
+}
+
+func scopeOwnedReturnItem(query *gorm.DB, userID int64) *gorm.DB {
+	ownedOrders := query.Session(&gorm.Session{NewDB: true}).
+		Model(&model.Order{}).
+		Select("OrderID").
+		Where("CustomerID = ?", userID)
+	ownedReturns := query.Session(&gorm.Session{NewDB: true}).
+		Model(&model.Return{}).
+		Select("ReturnID").
+		Where("OrderID IN (?)", ownedOrders)
+	return query.Where("ReturnID IN (?)", ownedReturns)
+}
+
 func ensureOwnedBag(ctx context.Context, db *gorm.DB, bagID, userID int64) error {
 	var count int64
 	if err := db.WithContext(ctx).Model(&model.Bag{}).

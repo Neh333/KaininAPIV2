@@ -333,6 +333,22 @@ func NewOrderStatusRepository(db *gorm.DB) *OrderStatusRepository {
 	return &OrderStatusRepository{CrudRepository: NewCrudRepository[model.OrderStatus](db)}
 }
 
+type ReturnRepository struct {
+	*CrudRepository[model.Return]
+}
+
+func NewReturnRepository(db *gorm.DB) *ReturnRepository {
+	return &ReturnRepository{CrudRepository: NewCrudRepository[model.Return](db)}
+}
+
+type ReturnItemRepository struct {
+	*CrudRepository[model.ReturnItem]
+}
+
+func NewReturnItemRepository(db *gorm.DB) *ReturnItemRepository {
+	return &ReturnItemRepository{CrudRepository: NewCrudRepository[model.ReturnItem](db)}
+}
+
 type ProductRepository struct {
 	*CrudRepository[model.Product]
 }

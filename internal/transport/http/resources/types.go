@@ -67,18 +67,20 @@ type OptionValueResponse struct {
 }
 
 type OrderItemRequest struct {
-	OrderID   int64   `json:"orderId"`
-	ProductID int64   `json:"productId"`
-	Quantity  int64   `json:"quantity"`
-	UnitPrice float64 `json:"unitPrice"`
+	OrderID          int64   `json:"orderId"`
+	ProductID        int64   `json:"productId"`
+	Quantity         int64   `json:"quantity"`
+	UnitPrice        float64 `json:"unitPrice"`
+	ProductVariantID *int64  `json:"productVariantId"`
 }
 
 type OrderItemResponse struct {
-	OrderItemID int64   `json:"orderItemId"`
-	OrderID     int64   `json:"orderId"`
-	ProductID   int64   `json:"productId"`
-	Quantity    int64   `json:"quantity"`
-	UnitPrice   float64 `json:"unitPrice"`
+	OrderItemID      int64   `json:"orderItemId"`
+	OrderID          int64   `json:"orderId"`
+	ProductID        int64   `json:"productId"`
+	Quantity         int64   `json:"quantity"`
+	UnitPrice        float64 `json:"unitPrice"`
+	ProductVariantID *int64  `json:"productVariantId"`
 }
 
 type OrderRequest struct {
@@ -107,6 +109,33 @@ type OrderStatusResponse struct {
 	OrderStatusID   int64  `json:"orderStatusId"`
 	OrderStatusName string `json:"orderStatusName"`
 	Description     string `json:"description"`
+}
+
+type ReturnRequest struct {
+	ReturnID           int64   `json:"returnId"`
+	OrderID            int64   `json:"orderId"`
+	OrderStatusID      int64   `json:"orderStatusId"`
+	EasyPostShipmentID int64   `json:"easyPostShipmentId"`
+	Amount             float64 `json:"amount"`
+}
+
+type ReturnResponse struct {
+	ReturnID           int64   `json:"returnId"`
+	OrderID            int64   `json:"orderId"`
+	OrderStatusID      int64   `json:"orderStatusId"`
+	EasyPostShipmentID int64   `json:"easyPostShipmentId"`
+	Amount             float64 `json:"amount"`
+}
+
+type ReturnItemRequest struct {
+	ReturnID    int64 `json:"returnId"`
+	OrderItemID int64 `json:"orderItemId"`
+}
+
+type ReturnItemResponse struct {
+	ReturnItemID int64 `json:"returnItemId"`
+	ReturnID     int64 `json:"returnId"`
+	OrderItemID  int64 `json:"orderItemId"`
 }
 
 type ProductOptionRequest struct {

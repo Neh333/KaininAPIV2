@@ -112,7 +112,7 @@ func main() {
 	client := easypost.New(apiKey)
 
 	squarecustomerhandler.RegisterRoutes(router, db, sqClient)
-	checkouthandler.RegisterRoutes(router, db, sqClient)
+	checkouthandler.RegisterRoutes(router, db, sqClient, client)
 	brevohandler.RegisterRoutes(router, serverConfig.BrevoAPIKey)
 
 	port := serverConfig.Port

@@ -7,24 +7,28 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/neh333/KaininAPIV2/internal/model"
+	bagapp "github.com/neh333/KaininAPIV2/internal/bagitems/application"
+	"github.com/neh333/KaininAPIV2/internal/bagitems/application/add_bag_item"
+	"github.com/neh333/KaininAPIV2/internal/bagitems/application/remove_bag_item_by_amount"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/middlewares"
 	"gorm.io/gorm"
 )
 
 type Handler struct {
-	bagItemsRepo *repositories.BagItemRepository
-	bagRepo      *repositories.BagRepository
+	dispatcher bagapp.Dispatcher
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB) {
+	bagRepo := repositories.NewBagRepository(db)
+	bagItemsRepo := repositories.NewBagItemRepository(db)
+	if err := bagapp.RegisterHandlers(bagRepo, bagItemsRepo); err != nil {
+		panic(err)
+	}
 	handler := &Handler{
-		bagItemsRepo: repositories.NewBagItemRepository(db),
-		bagRepo:      repositories.NewBagRepository(db),
+		dispatcher: bagapp.GoMediatRDispatcher{},
 	}
 	router.Get("/api/bagitems/user/{userID}", handler.GetBagItems)
 	router.Post("/api/bagitems/add", handler.AddBagItem)
@@ -38,19 +42,13 @@ func (h *Handler) GetBagItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bag, err := h.bagRepo.FindByUserID(r.Context(), userID)
+	items, err := h.dispatcher.GetBagItems(r.Context(), userID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		http.Error(w, "Bag not found", http.StatusNotFound)
 		return
 	}
 	if err != nil {
 		http.Error(w, "Failed to retrieve bag", http.StatusInternalServerError)
-		return
-	}
-
-	items, err := h.bagItemsRepo.GetByBagID(r.Context(), bag.BagID)
-	if err != nil {
-		http.Error(w, "Failed to retrieve bag items", http.StatusInternalServerError)
 		return
 	}
 
@@ -98,36 +96,14 @@ func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var bag model.Bag
-	if isUserBag {
-		bag, err = h.bagRepo.FindByUserID(r.Context(), *request.UserID)
-	} else {
-		bag, err = h.bagRepo.FindBySessionID(r.Context(), request.SessionID)
-	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		bag = model.Bag{
-			SessionID: request.SessionID,
-			CreatedAt: time.Now(),
-			UpdatedAt: time.Now(),
-		}
-		if isUserBag {
-			bag.UserID = *request.UserID
-		}
-		if err = h.bagRepo.Create(r.Context(), &bag); err != nil {
-			http.Error(w, fmt.Sprintf("Failed to create bag: %v", err), http.StatusInternalServerError)
-			return
-		}
-	} else if err != nil {
-		http.Error(w, fmt.Sprintf("Failed to retrieve bag: %v", err), http.StatusInternalServerError)
-		return
-	}
-
-	bagItem := &model.BagItem{
-		BagID:            bag.BagID,
+	err = h.dispatcher.AddBagItem(r.Context(), &add_bag_item.Command{
+		UserID:           request.UserID,
+		SessionID:        request.SessionID,
+		IsUserBag:        isUserBag,
 		ProductVariantID: request.ProductVariantID,
 		Quantity:         request.Quantity,
-	}
-	if err := h.bagItemsRepo.AddQuantity(r.Context(), bagItem); err != nil {
+	})
+	if err != nil {
 		http.Error(w, fmt.Sprintf("Failed to add bag item: %v", err), http.StatusInternalServerError)
 		return
 	}
@@ -152,18 +128,17 @@ func (h *Handler) RemoveBagItemByAmount(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	found, err := h.bagItemsRepo.RemoveQuantity(
-		r.Context(),
-		request.BagID,
-		request.ProductVariantID,
-		request.Quantity,
-	)
+	err = h.dispatcher.RemoveBagItem(r.Context(), &remove_bag_item_by_amount.Command{
+		BagID:            request.BagID,
+		ProductVariantID: request.ProductVariantID,
+		Quantity:         request.Quantity,
+	})
 	if err != nil {
+		if errors.Is(err, remove_bag_item_by_amount.ErrNotFound) {
+			http.Error(w, "Bag item does not exist", http.StatusNotFound)
+			return
+		}
 		http.Error(w, fmt.Sprintf("Failed to remove bag item quantity: %v", err), http.StatusInternalServerError)
-		return
-	}
-	if !found {
-		http.Error(w, "Bag item does not exist", http.StatusNotFound)
 		return
 	}
 

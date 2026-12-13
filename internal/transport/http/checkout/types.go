@@ -1,5 +1,7 @@
 package checkout
 
+// This file contains DTOS (essintally), commands, and queries no CQRS please
+
 type CheckoutRequest struct {
 	Bag            CheckoutBag      `json:"bag"`
 	PaymentMethod  string           `json:"paymentMethod"`
@@ -16,12 +18,18 @@ type CheckoutCustomer struct {
 }
 
 type CheckoutAddress struct {
-	AddressLine1                 string `json:"addressLine1"`
-	AddressLine2                 string `json:"addressLine2"`
-	Locality                     string `json:"locality"`
-	AdministrativeDistrictLevel1 string `json:"administrativeDistrictLevel1"`
-	PostalCode                   string `json:"postalCode"`
-	Country                      string `json:"country"`
+	AddressLine1 string  `json:"addressLine1"`
+	AddressLine2 *string `json:"addressLine2"`
+	City         string  `json:"city"`
+	State        string  `json:"state"`
+	ZipCode      string  `json:"zipCode"`
+	Country      string  `json:"country"`
+	Phone        string  `json:"phone"`
+}
+
+type CheckOutShippingRequest struct {
+	Address CheckoutAddress `json:"address"`
+	Bag     CheckoutBag     `json:"bag"`
 }
 
 type CheckoutResponse struct {

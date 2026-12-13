@@ -1,0 +1,55 @@
+package unsubscribe
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+)
+
+const maxBodySize = 1 << 20
+
+type Handler struct {
+	api API
+}
+
+func NewHandler(api API) *Handler {
+	return &Handler{api: api}
+}
+
+func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) {
+	body := struct {
+		Emails []string `json:"emails"`
+	}{Emails: []string{command.Email}}
+	return send(ctx, h.api, http.MethodPost, "/contacts/lists/4/contacts/remove", body)
+}
+
+func send(ctx context.Context, api API, method, path string, body any) (Result, error) {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return Result{}, fmt.Errorf("encode Brevo request: %w", err)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, api.BaseURL+path, bytes.NewReader(encoded))
+	if err != nil {
+		return Result{}, fmt.Errorf("create Brevo request: %w", err)
+	}
+	request.Header.Set("api-key", api.APIKey)
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := api.Client.Do(request)
+	if err != nil {
+		return Result{}, fmt.Errorf("send Brevo request: %w", err)
+	}
+	defer response.Body.Close()
+
+	responseBody, err := io.ReadAll(io.LimitReader(response.Body, maxBodySize+1))
+	if err != nil {
+		return Result{}, fmt.Errorf("read Brevo response: %w", err)
+	}
+	if len(responseBody) > maxBodySize {
+		return Result{}, fmt.Errorf("Brevo response exceeded %d bytes", maxBodySize)
+	}
+	return Result{StatusCode: response.StatusCode, Body: responseBody}, nil
+}

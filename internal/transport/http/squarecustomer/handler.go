@@ -12,6 +12,9 @@ import (
 	"github.com/neh333/KaininAPIV2/internal/model"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	squarecustomerService "github.com/neh333/KaininAPIV2/internal/service/squarecustomer"
+	squareapp "github.com/neh333/KaininAPIV2/internal/squarecustomer/application"
+	"github.com/neh333/KaininAPIV2/internal/squarecustomer/application/get_shipping_address"
+	"github.com/neh333/KaininAPIV2/internal/squarecustomer/application/save_shipping_address"
 	"github.com/sirupsen/logrus"
 	squareSDK "github.com/square/square-go-sdk/v5"
 	squareclient "github.com/square/square-go-sdk/v5/client"
@@ -25,14 +28,20 @@ const (
 )
 
 type Handler struct {
-	usersRepo *repositories.UserRepository
-	square    *squareclient.Client
+	usersRepo  *repositories.UserRepository
+	square     *squareclient.Client
+	dispatcher squareapp.Dispatcher
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB, square *squareclient.Client) {
+	usersRepo := repositories.NewUserRepository(db)
+	if err := squareapp.RegisterHandlers(square, usersRepo); err != nil {
+		panic(err)
+	}
 	handler := &Handler{
-		usersRepo: repositories.NewUserRepository(db),
-		square:    square,
+		usersRepo:  usersRepo,
+		square:     square,
+		dispatcher: squareapp.GoMediatRDispatcher{},
 	}
 	router.Get(shippingAddressPath, handler.GetShippingAddress)
 	router.Put(shippingAddressPath, handler.SaveShippingAddress)
@@ -60,7 +69,7 @@ func (h *Handler) GetShippingAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	customer, err := squarecustomerService.FindForUser(r.Context(), h.square, h.usersRepo, user)
+	result, err := h.dispatcher.GetShippingAddress(r.Context(), user)
 	if err != nil {
 		logrus.WithError(err).Error("Failed to load the user's Square customer")
 		status := http.StatusBadGateway
@@ -71,11 +80,9 @@ func (h *Handler) GetShippingAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var address *shippingAddress
-	if customer != nil && customer.Address != nil {
-		address = addressFromSquare(customer.Address)
-	}
-	writeJSON(w, http.StatusOK, shippingAddressResult{Address: address})
+	writeJSON(w, http.StatusOK, shippingAddressResult{
+		Address: shippingAddressFromApplication(result.Address),
+	})
 }
 
 func (h *Handler) SaveShippingAddress(w http.ResponseWriter, r *http.Request) {
@@ -103,20 +110,25 @@ func (h *Handler) SaveShippingAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	customer, err := squarecustomerService.Ensure(
+	result, err := h.dispatcher.SaveShippingAddress(
 		r.Context(),
-		h.square,
-		h.usersRepo,
-		&user,
-		squarecustomerService.Profile{
-			FirstName:   user.FirstName,
-			LastName:    user.LastName,
-			Email:       user.Email,
-			PhoneNumber: user.PhoneNumber,
-			Address:     address.toSquareAddress(),
+		&save_shipping_address.Command{
+			User: user,
+			Address: save_shipping_address.Address{
+				AddressLine1:                 address.AddressLine1,
+				AddressLine2:                 address.AddressLine2,
+				Locality:                     address.Locality,
+				AdministrativeDistrictLevel1: address.AdministrativeDistrictLevel1,
+				PostalCode:                   address.PostalCode,
+				Country:                      address.Country,
+			},
 		},
 	)
 	if err != nil {
+		if errors.Is(err, save_shipping_address.ErrAddressMissing) {
+			http.Error(w, "Square did not return the saved shipping address", http.StatusBadGateway)
+			return
+		}
 		logrus.WithError(err).Error("Failed to save the user's Square shipping address")
 		status := http.StatusBadGateway
 		message := "Unable to save shipping address"
@@ -127,12 +139,10 @@ func (h *Handler) SaveShippingAddress(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, message, status)
 		return
 	}
-	if customer == nil || customer.Address == nil {
-		http.Error(w, "Square did not return the saved shipping address", http.StatusBadGateway)
-		return
-	}
 
-	writeJSON(w, http.StatusOK, shippingAddressResult{Address: addressFromSquare(customer.Address)})
+	writeJSON(w, http.StatusOK, shippingAddressResult{
+		Address: shippingAddressFromSaveResult(result.Address),
+	})
 }
 
 func isPersistenceError(err error) bool {
@@ -195,6 +205,31 @@ func addressFromSquare(address *squareSDK.Address) *shippingAddress {
 		AdministrativeDistrictLevel1: stringValue(address.GetAdministrativeDistrictLevel1()),
 		PostalCode:                   stringValue(address.GetPostalCode()),
 		Country:                      country,
+	}
+}
+
+func shippingAddressFromApplication(address *get_shipping_address.Address) *shippingAddress {
+	if address == nil {
+		return nil
+	}
+	return &shippingAddress{
+		AddressLine1:                 address.AddressLine1,
+		AddressLine2:                 address.AddressLine2,
+		Locality:                     address.Locality,
+		AdministrativeDistrictLevel1: address.AdministrativeDistrictLevel1,
+		PostalCode:                   address.PostalCode,
+		Country:                      address.Country,
+	}
+}
+
+func shippingAddressFromSaveResult(address save_shipping_address.Address) *shippingAddress {
+	return &shippingAddress{
+		AddressLine1:                 address.AddressLine1,
+		AddressLine2:                 address.AddressLine2,
+		Locality:                     address.Locality,
+		AdministrativeDistrictLevel1: address.AdministrativeDistrictLevel1,
+		PostalCode:                   address.PostalCode,
+		Country:                      address.Country,
 	}
 }
 

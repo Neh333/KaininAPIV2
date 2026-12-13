@@ -1,15 +1,16 @@
 package squarewebhook
 
 import (
-	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/neh333/KaininAPIV2/internal/service"
+	squarewebhookapp "github.com/neh333/KaininAPIV2/internal/squarewebhook/application"
+	"github.com/neh333/KaininAPIV2/internal/squarewebhook/application/receive_webhook"
 	"github.com/sirupsen/logrus"
-	squareSDK "github.com/square/square-go-sdk/v5"
 	squarecore "github.com/square/square-go-sdk/v5/core"
 	squarewebhookclient "github.com/square/square-go-sdk/v5/webhooks/client"
 	"gorm.io/gorm"
@@ -25,6 +26,7 @@ type Handler struct {
 	signatureKey    string
 	notificationURL string
 	verifier        *squarewebhookclient.Client
+	dispatcher      squarewebhookapp.Dispatcher
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB, signatureKey, notificationURL string) {
@@ -34,6 +36,10 @@ func RegisterRoutes(router chi.Router, db *gorm.DB, signatureKey, notificationUR
 		notificationURL: strings.TrimSpace(notificationURL),
 		verifier:        squarewebhookclient.NewClient(squarecore.NewRequestOptions()),
 	}
+	if err := squarewebhookapp.RegisterHandler(handler.verifier, handler.service); err != nil {
+		panic(err)
+	}
+	handler.dispatcher = squarewebhookapp.GoMediatRDispatcher{}
 	router.Post(webhookPath, handler.ReceiveWebhook)
 }
 
@@ -58,27 +64,25 @@ func (h *Handler) ReceiveWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	signature := r.Header.Get("x-square-hmacsha256-signature")
-	err = h.verifier.VerifySignature(
-		r.Context(),
-		&squareSDK.VerifySignatureRequest{
-			RequestBody:     string(body),
-			SignatureHeader: signature,
-			SignatureKey:    h.signatureKey,
-			NotificationURL: h.notificationURL,
-		},
-	)
-	if err != nil {
+	if h.dispatcher == nil {
+		h.dispatcher = squarewebhookapp.NewDirectDispatcher(h.verifier, h.service)
+	}
+	err = h.dispatcher.ReceiveWebhook(r.Context(), &receive_webhook.Command{
+		Body:            body,
+		Signature:       signature,
+		SignatureKey:    h.signatureKey,
+		NotificationURL: h.notificationURL,
+	})
+	if errors.Is(err, receive_webhook.ErrInvalidSignature) {
 		logrus.WithError(err).Warn("Rejected Square webhook with invalid signature")
 		http.Error(w, "Invalid Square webhook signature", http.StatusForbidden)
 		return
 	}
-
-	var event service.SquareWebhookEvent
-	if err := json.Unmarshal(body, &event); err != nil {
+	if errors.Is(err, receive_webhook.ErrInvalidPayload) {
 		http.Error(w, "Invalid Square webhook payload", http.StatusBadRequest)
 		return
 	}
-	if err := h.service.ProcessWebhook(r.Context(), event); err != nil {
+	if errors.Is(err, receive_webhook.ErrProcessing) {
 		logrus.WithError(err).Error("Failed to process Square webhook")
 		http.Error(w, "Failed to process Square webhook", http.StatusInternalServerError)
 		return

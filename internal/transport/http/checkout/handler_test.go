@@ -3,7 +3,6 @@ package checkout
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +17,7 @@ import (
 
 func TestRegisterRoutesLeavesUnimplementedRoutesExplicit(t *testing.T) {
 	router := chi.NewRouter()
-	RegisterRoutes(router, &gorm.DB{}, nil)
+	RegisterRoutes(router, &gorm.DB{}, nil, nil)
 
 	tests := []struct {
 		method     string
@@ -90,7 +89,7 @@ func TestCheckoutCreatesSquareCustomerProfileForGuest(t *testing.T) {
 		option.WithBaseURL(squareServer.URL),
 	)
 	router := chi.NewRouter()
-	RegisterRoutes(router, &gorm.DB{}, square)
+	RegisterRoutes(router, &gorm.DB{}, square, nil)
 
 	requestBody := `{
 		"bag":{"bagId":7,"bagItems":[]},
@@ -102,8 +101,8 @@ func TestCheckoutCreatesSquareCustomerProfileForGuest(t *testing.T) {
 			"email":"guest@example.com",
 			"address":{
 				"addressLine1":" 12 Main St ",
-				"locality":"Seattle",
-				"postalCode":"98101",
+				"city":"Seattle",
+				"zipCode":"98101",
 				"country":"us"
 			}
 		}
@@ -126,7 +125,7 @@ func TestCheckoutCreatesSquareCustomerProfileForGuest(t *testing.T) {
 
 func TestCheckoutRejectsInvalidRequestBodies(t *testing.T) {
 	router := chi.NewRouter()
-	RegisterRoutes(router, &gorm.DB{}, nil)
+	RegisterRoutes(router, &gorm.DB{}, nil, nil)
 
 	tests := []struct {
 		name string
@@ -162,8 +161,8 @@ func TestValidateCheckoutCustomerNormalizesAndRejectsBadAddress(t *testing.T) {
 		Email:     "guest@example.com",
 		Address: CheckoutAddress{
 			AddressLine1: " 12 Main St ",
-			Locality:     " Seattle ",
-			PostalCode:   " 98101 ",
+			City:         " Seattle ",
+			ZipCode:      " 98101 ",
 			Country:      " us ",
 		},
 	}
@@ -185,7 +184,7 @@ func TestDecodeCheckoutRequest(t *testing.T) {
 	request := httptest.NewRequest(
 		http.MethodPost,
 		"/api/checkout",
-		bytes.NewBufferString(`{"bag":{"bagId":7,"bagItems":[{"bagId":7,"productVariantId":15,"quantity":3}]},"paymentMethod":"square-source-token","idempotencyKey":"request-123","customer":{"firstName":"A","lastName":"B","email":"a@example.com","address":{"addressLine1":"1 Main","locality":"Seattle","postalCode":"98101","country":"US"}}}`),
+		bytes.NewBufferString(`{"bag":{"bagId":7,"bagItems":[{"bagId":7,"productVariantId":15,"quantity":3}]},"paymentMethod":"square-source-token","idempotencyKey":"request-123","customer":{"firstName":"A","lastName":"B","email":"a@example.com","address":{"addressLine1":"1 Main","city":"Seattle","zipCode":"98101","country":"US"}}}`),
 	)
 
 	decoded, err := decodeCheckoutRequest(httptest.NewRecorder(), request)
@@ -204,27 +203,5 @@ func TestDecodeCheckoutRequest(t *testing.T) {
 		decoded.IdempotencyKey != "request-123" ||
 		decoded.Customer.Email != "a@example.com" {
 		t.Fatalf("decoded request = %#v", decoded)
-	}
-}
-
-func TestDecodeCheckoutAddress(t *testing.T) {
-	validBody := `{"addressLine1":"1 Main","locality":"Seattle","postalCode":"98101","country":"US"}`
-	request := httptest.NewRequest(http.MethodGet, "/api/checkout/shippingRates", bytes.NewBufferString(validBody))
-
-	decoded, err := decodeCheckoutAddress(httptest.NewRecorder(), request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if decoded.AddressLine1 != "1 Main" || decoded.Locality != "Seattle" ||
-		decoded.PostalCode != "98101" || decoded.Country != "US" {
-		t.Fatalf("decoded address = %#v", decoded)
-	}
-
-	oversizedBody := `{"padding":"` + strings.Repeat("x", maxCheckoutRequestBody) + `"}`
-	request = httptest.NewRequest(http.MethodGet, "/api/checkout/shippingRates", bytes.NewBufferString(oversizedBody))
-	_, err = decodeCheckoutAddress(httptest.NewRecorder(), request)
-	var maxBytesError *http.MaxBytesError
-	if !errors.As(err, &maxBytesError) {
-		t.Fatalf("expected MaxBytesError, got %v", err)
 	}
 }

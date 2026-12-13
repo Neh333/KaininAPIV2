@@ -8,31 +8,29 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/neh333/KaininAPIV2/internal/model"
+	orderapp "github.com/neh333/KaininAPIV2/internal/orders/application"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/middlewares"
 	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
 
-const maxBagItemRequestBody = 64 << 10
-
-var (
-	errEmptyBagItemRequest       = errors.New("request body is empty")
-	errMultipleBagItemJSONValues = errors.New("request body contains multiple JSON values")
-)
-
-// DO NOT CERATE ORDERS IN HERE MUST BE IN CHECKOUT TO HANDL SQUARE ORDER CREATIION AN DBINDING
+// Orders are created during checkout so this handler only serves order queries.
 type Handler struct {
-	orderRepo       *repositories.OrderRepository
-	orderStatusRepo *repositories.OrderStatusRepository
-	userRepo        *repositories.UserRepository
+	queries  orderapp.QueryDispatcher
+	userRepo *repositories.UserRepository
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB) {
+	orderRepo := repositories.NewOrderRepository(db)
+	orderStatusRepo := repositories.NewOrderStatusRepository(db)
+	if err := orderapp.RegisterQueryHandlers(orderRepo, orderStatusRepo); err != nil {
+		panic(err)
+	}
+
 	handler := &Handler{
-		orderRepo:       repositories.NewOrderRepository(db),
-		orderStatusRepo: repositories.NewOrderStatusRepository(db),
-		userRepo:        repositories.NewUserRepository(db),
+		queries:  orderapp.NewGoMediatRDispatcher(),
+		userRepo: repositories.NewUserRepository(db),
 	}
 
 	requireAdmin := middlewares.RequireAdmin(handler.userRepo)
@@ -42,26 +40,16 @@ func RegisterRoutes(router chi.Router, db *gorm.DB) {
 }
 
 func (h *Handler) GetAllPendingOrders(w http.ResponseWriter, r *http.Request) {
-	orders, err := h.orderRepo.GetAll(r.Context())
-
+	orders, err := h.queries.GetAllPendingOrders(r.Context())
 	if err != nil {
+		if errors.Is(err, orderapp.ErrPendingOrderStatus) {
+			http.Error(w, "Failed to retrieve pending order status", http.StatusInternalServerError)
+			return
+		}
 		http.Error(w, "Failed to retrieve orders", http.StatusInternalServerError)
 		return
 	}
-
-	pendingOrders := make([]model.Order, 0)
-	pendingOrderStatus, err := h.orderStatusRepo.FindByName(r.Context(), "Pending")
-	if err != nil {
-		http.Error(w, "Failed to retrieve pending order status", http.StatusInternalServerError)
-		return
-	}
-	for _, order := range orders {
-		if order.OrderStatusID == pendingOrderStatus.OrderStatusID {
-			pendingOrders = append(pendingOrders, order)
-		}
-	}
-
-	writeOrdersResponse(w, pendingOrders)
+	writeOrdersResponse(w, orders)
 }
 
 func (h *Handler) GetUserOrderHistory(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +59,7 @@ func (h *Handler) GetUserOrderHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orders, err := h.orderRepo.FindByCustomerID(r.Context(), userID)
+	orders, err := h.queries.GetUserOrderHistory(r.Context(), userID)
 	if err != nil {
 		http.Error(w, "Failed to retrieve order history", http.StatusInternalServerError)
 		return
@@ -87,18 +75,12 @@ func (h *Handler) GetUserInTransitOrders(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	inTransitStatus, err := h.orderStatusRepo.FindByName(r.Context(), "In Transit")
+	orders, err := h.queries.GetUserInTransitOrders(r.Context(), userID)
 	if err != nil {
-		http.Error(w, "Failed to retrieve in-transit order status", http.StatusInternalServerError)
-		return
-	}
-
-	orders, err := h.orderRepo.FindByCustomerIDAndStatusID(
-		r.Context(),
-		userID,
-		inTransitStatus.OrderStatusID,
-	)
-	if err != nil {
+		if errors.Is(err, orderapp.ErrInTransitStatus) {
+			http.Error(w, "Failed to retrieve in-transit order status", http.StatusInternalServerError)
+			return
+		}
 		http.Error(w, "Failed to retrieve in-transit orders", http.StatusInternalServerError)
 		return
 	}

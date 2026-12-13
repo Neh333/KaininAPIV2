@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"strings"
 
+	"github.com/EasyPost/easypost-go/v6"
 	"github.com/go-chi/chi/v5"
 	"github.com/neh333/KaininAPIV2/internal/model"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
@@ -26,18 +27,21 @@ const maxCheckoutRequestBody = 64 << 10
 type Handler struct {
 	usersRepo *repositories.UserRepository
 	square    *squareclient.Client
+	easyPost  *easypost.Client
 }
 
-func RegisterRoutes(router chi.Router, db *gorm.DB, sqclient *squareclient.Client) {
+func RegisterRoutes(router chi.Router, db *gorm.DB, sqclient *squareclient.Client, epClient *easypost.Client) {
 	handler := &Handler{
 		usersRepo: repositories.NewUserRepository(db),
 		square:    sqclient,
+		easyPost:  epClient,
 	}
 
 	router.Post("/api/checkout", handler.Checkout)
 	router.Get("/api/checkout/cart/user/{userID}", handler.GetUserCart)
 	router.Get("/api/checkout/cart/guest/{guestCartID}", handler.GetGuestCart)
 	router.Post("/api/checkout/addCartItem", handler.AddCartItem)
+	router.Get("/api/checkout/shippingRates", handler.GetShippingRates)
 }
 
 func (h *Handler) Checkout(w http.ResponseWriter, r *http.Request) {
@@ -267,4 +271,74 @@ func (h *Handler) GetGuestCart(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) AddCartItem(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "Adding cart items is not implemented", http.StatusNotImplemented)
+}
+
+func (h *Handler) GetShippingRates(w http.ResponseWriter, r *http.Request) {
+	shippingAddress, err := decodeCheckoutAddress(w, r)
+
+	shippingAddress
+
+
+	shipment, err := client.CreateShipment(&easypost.Shipment{
+		FromAddress: &easypost.Address{
+			Company: "EasyPost",
+			Street1: "One Montgomery St",
+			Street2: "Ste 400",
+			City:    "San Francisco",
+			State:   "CA",
+			Zip:     "94104",
+			Country: "US",
+			Phone:   "415-555-1212",
+		},
+		ToAddress: &easypost.Address{
+			Name:    "Dr. Steve Brule",
+			Street1: "179 N Harbor Dr",
+			City:    "Redondo Beach",
+			State:   "CA",
+			Zip:     "90277",
+			Country: "US",
+			Phone:   "8573875756",
+		},
+		Parcel: &easypost.Parcel{
+			Length: 10.2,
+			Width:  7.8,
+			Height: 4.3,
+			Weight: 21.2, // ounces
+		},
+	})
+	if err != nil {
+		log.Fatalf("error creating shipment: %v", err)
+	}
+
+	// List all returned carrier options and rates
+	for _, rate := range shipment.Rates {
+		fmt.Printf(
+			"ID: %s | Carrier: %s | Service: %s | Rate: %s %s | Est. Days: %d\n",
+			rate.ID,
+			rate.Carrier,
+			rate.Service,
+			rate.Rate,
+			rate.Currency,
+			rate.DeliveryDays,
+		)
+	}
+}
+
+
+}
+
+func decodeCheckoutAddress(w http.ResponseWriter, r *http.Request) (CheckoutAddress, error) {
+	var address CheckoutAddress
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCheckoutRequestBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&address); err != nil {
+		return CheckoutAddress{}, fmt.Errorf("decode checkout address: %w", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return CheckoutAddress{}, errors.New("checkout address contains multiple JSON values")
+		}
+		return CheckoutAddress{}, fmt.Errorf("decode trailing checkout address data: %w", err)
+	}
+	return address, nil
 }

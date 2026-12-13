@@ -3,6 +3,7 @@ package checkout
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -191,6 +192,7 @@ func TestDecodeCheckoutRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if decoded.Bag.BagID != 7 || len(decoded.Bag.BagItems) != 1 {
 		t.Fatalf("decoded bag = %#v", decoded.Bag)
 	}
@@ -202,5 +204,27 @@ func TestDecodeCheckoutRequest(t *testing.T) {
 		decoded.IdempotencyKey != "request-123" ||
 		decoded.Customer.Email != "a@example.com" {
 		t.Fatalf("decoded request = %#v", decoded)
+	}
+}
+
+func TestDecodeCheckoutAddress(t *testing.T) {
+	validBody := `{"addressLine1":"1 Main","locality":"Seattle","postalCode":"98101","country":"US"}`
+	request := httptest.NewRequest(http.MethodGet, "/api/checkout/shippingRates", bytes.NewBufferString(validBody))
+
+	decoded, err := decodeCheckoutAddress(httptest.NewRecorder(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded.AddressLine1 != "1 Main" || decoded.Locality != "Seattle" ||
+		decoded.PostalCode != "98101" || decoded.Country != "US" {
+		t.Fatalf("decoded address = %#v", decoded)
+	}
+
+	oversizedBody := `{"padding":"` + strings.Repeat("x", maxCheckoutRequestBody) + `"}`
+	request = httptest.NewRequest(http.MethodGet, "/api/checkout/shippingRates", bytes.NewBufferString(oversizedBody))
+	_, err = decodeCheckoutAddress(httptest.NewRecorder(), request)
+	var maxBytesError *http.MaxBytesError
+	if !errors.As(err, &maxBytesError) {
+		t.Fatalf("expected MaxBytesError, got %v", err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets"
+	"github.com/EasyPost/easypost-go/v6"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
@@ -106,6 +107,9 @@ func main() {
 		serverConfig.SquareWebhookSignatureKey,
 		serverConfig.SquareWebhookNotificationURL,
 	)
+
+	apiKey := os.Getenv("EASYPOST_API_KEY")
+	client := easypost.New(apiKey)
 
 	squarecustomerhandler.RegisterRoutes(router, db, sqClient)
 	checkouthandler.RegisterRoutes(router, db, sqClient)

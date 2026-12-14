@@ -42,14 +42,14 @@ var (
 	registerErr  error
 )
 
-func RegisterHandlers(square *squareclient.Client, usersRepo *repositories.UserRepository) error {
+func RegisterHandlers(square *squareclient.Client, usersRepo *repositories.UserWriteRepository) error {
 	registerOnce.Do(func() {
 		registerErr = registerHandlers(square, usersRepo)
 	})
 	return registerErr
 }
 
-func registerHandlers(square *squareclient.Client, usersRepo *repositories.UserRepository) error {
+func registerHandlers(square *squareclient.Client, usersRepo *repositories.UserWriteRepository) error {
 	if err := mediatr.RegisterRequestHandler[*get_shipping_address.Query, get_shipping_address.Result](
 		get_shipping_address.NewHandler(square, usersRepo),
 	); err != nil {

@@ -18,19 +18,19 @@ import (
 // Orders are created during checkout so this handler only serves order queries.
 type Handler struct {
 	queries  orderapp.QueryDispatcher
-	userRepo *repositories.UserRepository
+	userRepo *repositories.UserReadRepository
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB) {
-	orderRepo := repositories.NewOrderRepository(db)
-	orderStatusRepo := repositories.NewOrderStatusRepository(db)
+	orderRepo := repositories.NewOrderReadRepository(db)
+	orderStatusRepo := repositories.NewOrderStatusReadRepository(db)
 	if err := orderapp.RegisterQueryHandlers(orderRepo, orderStatusRepo); err != nil {
 		panic(err)
 	}
 
 	handler := &Handler{
 		queries:  orderapp.NewGoMediatRDispatcher(),
-		userRepo: repositories.NewUserRepository(db),
+		userRepo: repositories.NewUserReadRepository(db),
 	}
 
 	requireAdmin := middlewares.RequireAdmin(handler.userRepo)

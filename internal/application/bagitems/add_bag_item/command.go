@@ -17,6 +17,9 @@ type Command struct {
 type BagReader interface {
 	FindByUserID(context.Context, int64) (model.Bag, error)
 	FindBySessionID(context.Context, string) (model.Bag, error)
+}
+
+type BagWriter interface {
 	Create(context.Context, *model.Bag) error
 }
 

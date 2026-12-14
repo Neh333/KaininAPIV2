@@ -10,12 +10,13 @@ import (
 )
 
 type Handler struct {
-	bags     BagReader
-	bagItems BagItemWriter
+	bags      BagReader
+	bagWriter BagWriter
+	bagItems  BagItemWriter
 }
 
-func NewHandler(bags BagReader, bagItems BagItemWriter) *Handler {
-	return &Handler{bags: bags, bagItems: bagItems}
+func NewHandler(bags BagReader, bagWriter BagWriter, bagItems BagItemWriter) *Handler {
+	return &Handler{bags: bags, bagWriter: bagWriter, bagItems: bagItems}
 }
 
 func (h *Handler) Handle(ctx context.Context, command *Command) (struct{}, error) {
@@ -36,7 +37,7 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (struct{}, error
 			CreatedAt: now,
 			UpdatedAt: now,
 		}
-		if err = h.bags.Create(ctx, &bag); err != nil {
+		if err = h.bagWriter.Create(ctx, &bag); err != nil {
 			return struct{}{}, err
 		}
 	} else if err != nil {

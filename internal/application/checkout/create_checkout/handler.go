@@ -23,22 +23,32 @@ type Handler struct {
 }
 
 type Config struct {
-	mu        sync.RWMutex
-	usersRepo *repositories.UserRepository
-	square    *squareclient.Client
+	mu            sync.RWMutex
+	userReadRepo  *repositories.UserReadRepository
+	userWriteRepo *repositories.UserWriteRepository
+	square        *squareclient.Client
 }
 
-func (c *Config) Set(square *squareclient.Client, usersRepo *repositories.UserRepository) {
+func (c *Config) Set(
+	square *squareclient.Client,
+	userReadRepo *repositories.UserReadRepository,
+	userWriteRepo *repositories.UserWriteRepository,
+) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.square = square
-	c.usersRepo = usersRepo
+	c.userReadRepo = userReadRepo
+	c.userWriteRepo = userWriteRepo
 }
 
-func (c *Config) get() (*squareclient.Client, *repositories.UserRepository) {
+func (c *Config) get() (
+	*squareclient.Client,
+	*repositories.UserReadRepository,
+	*repositories.UserWriteRepository,
+) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.square, c.usersRepo
+	return c.square, c.userReadRepo, c.userWriteRepo
 }
 
 func NewHandler(config *Config) *Handler {
@@ -46,7 +56,7 @@ func NewHandler(config *Config) *Handler {
 }
 
 func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) {
-	square, usersRepo := h.config.get()
+	square, userReadRepo, userWriteRepo := h.config.get()
 	if square == nil {
 		return Result{}, &Failure{
 			StatusCode:    http.StatusServiceUnavailable,
@@ -58,7 +68,7 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) 
 	profile := command.Customer
 	var user *model.User
 	if sessionContainer := session.GetSessionFromRequestContext(ctx); sessionContainer != nil {
-		resolvedUser, err := usersRepo.FindBySuperTokensUserID(ctx, sessionContainer.GetUserID())
+		resolvedUser, err := userReadRepo.FindBySuperTokensUserID(ctx, sessionContainer.GetUserID())
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return Result{}, &Failure{
 				StatusCode:    http.StatusForbidden,
@@ -102,7 +112,7 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) 
 	customer, err := squarecustomerService.Ensure(
 		ctx,
 		square,
-		usersRepo,
+		userWriteRepo,
 		user,
 		squarecustomerService.Profile{
 			FirstName:      profile.FirstName,

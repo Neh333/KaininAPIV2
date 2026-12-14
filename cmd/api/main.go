@@ -134,7 +134,7 @@ func main() {
 
 	cleanupContext, stopCleanup := context.WithCancel(context.Background())
 	defer stopCleanup()
-	go bagcleanup.New(repositories.NewBagRepository(db)).Run(cleanupContext)
+	go bagcleanup.New(repositories.NewBagWriteRepository(db)).Run(cleanupContext)
 
 	logrus.WithFields(logrus.Fields{
 		"env":     serverConfig.Env,

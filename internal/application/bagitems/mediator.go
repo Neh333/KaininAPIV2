@@ -40,13 +40,20 @@ func (GoMediatRDispatcher) RemoveBagItem(
 	return err
 }
 
-type BagReader interface {
+type BagReadRepository interface {
 	get_bag_items.BagReader
 	add_bag_item.BagReader
 }
 
-type BagItemReaderWriter interface {
+type BagWriteRepository interface {
+	add_bag_item.BagWriter
+}
+
+type BagItemReadRepository interface {
 	get_bag_items.BagItemReader
+}
+
+type BagItemWriteRepository interface {
 	add_bag_item.BagItemWriter
 	remove_bag_item_by_amount.BagItemWriter
 }
@@ -56,26 +63,36 @@ var (
 	registerErr  error
 )
 
-func RegisterHandlers(bags BagReader, bagItems BagItemReaderWriter) error {
+func RegisterHandlers(
+	bagRead BagReadRepository,
+	bagWrite BagWriteRepository,
+	bagItemRead BagItemReadRepository,
+	bagItemWrite BagItemWriteRepository,
+) error {
 	registerOnce.Do(func() {
-		registerErr = registerHandlers(bags, bagItems)
+		registerErr = registerHandlers(bagRead, bagWrite, bagItemRead, bagItemWrite)
 	})
 	return registerErr
 }
 
-func registerHandlers(bags BagReader, bagItems BagItemReaderWriter) error {
+func registerHandlers(
+	bagRead BagReadRepository,
+	bagWrite BagWriteRepository,
+	bagItemRead BagItemReadRepository,
+	bagItemWrite BagItemWriteRepository,
+) error {
 	if err := mediatr.RegisterRequestHandler[*get_bag_items.Query, []model.BagItem](
-		get_bag_items.NewHandler(bags, bagItems),
+		get_bag_items.NewHandler(bagRead, bagItemRead),
 	); err != nil {
 		return fmt.Errorf("register get bag items query handler: %w", err)
 	}
 	if err := mediatr.RegisterRequestHandler[*add_bag_item.Command, struct{}](
-		add_bag_item.NewHandler(bags, bagItems),
+		add_bag_item.NewHandler(bagRead, bagWrite, bagItemWrite),
 	); err != nil {
 		return fmt.Errorf("register add bag item command handler: %w", err)
 	}
 	if err := mediatr.RegisterRequestHandler[*remove_bag_item_by_amount.Command, struct{}](
-		remove_bag_item_by_amount.NewHandler(bagItems),
+		remove_bag_item_by_amount.NewHandler(bagItemWrite),
 	); err != nil {
 		return fmt.Errorf("register remove bag item command handler: %w", err)
 	}

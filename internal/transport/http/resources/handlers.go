@@ -26,20 +26,21 @@ const (
 )
 
 type resourceSpec[T any, Request any, Response any] struct {
-	name         string
-	path         string
-	repository   repositories.ResourceRepository[T]
-	parseID      func(string) (any, error)
-	readAccess   accessLevel
-	writeAccess  accessLevel
-	scope        func(*gorm.DB, int64) *gorm.DB
-	toResponse   func(T) Response
-	toModel      func(Request, int64) T
-	updateFields func(Request) map[string]any
-	beforeCreate func(context.Context, *gorm.DB, Request, int64) error
-	create       bool
-	update       bool
-	delete       bool
+	name            string
+	path            string
+	readRepository  repositories.ResourceReadRepository[T]
+	writeRepository repositories.ResourceWriteRepository[T]
+	parseID         func(string) (any, error)
+	readAccess      accessLevel
+	writeAccess     accessLevel
+	scope           func(*gorm.DB, int64) *gorm.DB
+	toResponse      func(T) Response
+	toModel         func(Request, int64) T
+	updateFields    func(Request) map[string]any
+	beforeCreate    func(context.Context, *gorm.DB, Request, int64) error
+	create          bool
+	update          bool
+	delete          bool
 }
 
 type listInput struct {
@@ -88,7 +89,7 @@ func currentUser(ctx context.Context, db *gorm.DB) (model.User, error) {
 		return model.User{}, huma.Error401Unauthorized("Authentication required")
 	}
 
-	user, err := repositories.NewUserRepository(db).
+	user, err := repositories.NewUserReadRepository(db).
 		FindBySuperTokensUserID(ctx, sessionContainer.GetUserID())
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		user, err = provisionApplicationUser(ctx, db, sessionContainer.GetUserID())
@@ -136,11 +137,12 @@ func provisionApplicationUser(ctx context.Context, db *gorm.DB, supertokensUserI
 		SignupMethod:      signupMethod,
 		SupertokensUserID: supertokensUserID,
 	}
-	userRepository := repositories.NewUserRepository(db)
+	userRepository := repositories.NewUserWriteRepository(db)
+	userReadRepository := repositories.NewUserReadRepository(db)
 	if err := userRepository.Create(ctx, &user); err != nil {
 		// If another request provisioned this identity concurrently, return that
 		// row. Do not attach by email: that would silently merge identities.
-		existing, lookupErr := userRepository.FindBySuperTokensUserID(ctx, supertokensUserID)
+		existing, lookupErr := userReadRepository.FindBySuperTokensUserID(ctx, supertokensUserID)
 		if lookupErr == nil {
 			return existing, nil
 		}
@@ -232,7 +234,8 @@ func registerResource[T any, Request any, Response any](
 func (h *resourceHandler[T, Request, Response]) RegisterRoutes(api huma.API) {
 	db := h.db
 	spec := h.spec
-	store := spec.repository
+	readStore := spec.readRepository
+	writeStore := spec.writeRepository
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-" + spec.name,
@@ -256,7 +259,7 @@ func (h *resourceHandler[T, Request, Response]) RegisterRoutes(api huma.API) {
 		if spec.scope != nil && (spec.readAccess == ownerAccess || (spec.readAccess == ownerOrAdminAccess && actorID != 0)) {
 			scope = func(query *gorm.DB) *gorm.DB { return spec.scope(query, actorID) }
 		}
-		values, err := store.ListScoped(ctx, scope, limit, input.Offset)
+		values, err := readStore.ListScoped(ctx, scope, limit, input.Offset)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Could not list "+spec.name, err)
 		}
@@ -289,7 +292,7 @@ func (h *resourceHandler[T, Request, Response]) RegisterRoutes(api huma.API) {
 		if spec.scope != nil && (spec.readAccess == ownerAccess || (spec.readAccess == ownerOrAdminAccess && actorID != 0)) {
 			scope = func(query *gorm.DB) *gorm.DB { return spec.scope(query, actorID) }
 		}
-		value, err := store.GetByIDScoped(ctx, id, scope)
+		value, err := readStore.GetByIDScoped(ctx, id, scope)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, huma.Error404NotFound(spec.name + " not found")
 		} else if err != nil {
@@ -316,7 +319,7 @@ func (h *resourceHandler[T, Request, Response]) RegisterRoutes(api huma.API) {
 				}
 			}
 			value := spec.toModel(input.Body, actorID)
-			if err := store.Create(ctx, &value); err != nil {
+			if err := writeStore.Create(ctx, &value); err != nil {
 				return nil, huma.Error500InternalServerError("Could not create "+spec.name, err)
 			}
 			return &itemOutput[Response]{Body: spec.toResponse(value)}, nil
@@ -342,7 +345,7 @@ func (h *resourceHandler[T, Request, Response]) RegisterRoutes(api huma.API) {
 			if spec.scope != nil && spec.writeAccess == ownerAccess {
 				scope = func(query *gorm.DB) *gorm.DB { return spec.scope(query, actorID) }
 			}
-			rowsAffected, err := store.UpdateFieldsScoped(ctx, id, spec.updateFields(input.Body), scope)
+			rowsAffected, err := writeStore.UpdateFieldsScoped(ctx, id, spec.updateFields(input.Body), scope)
 			if err != nil {
 				return nil, huma.Error500InternalServerError("Could not update "+spec.name, err)
 			}
@@ -350,7 +353,7 @@ func (h *resourceHandler[T, Request, Response]) RegisterRoutes(api huma.API) {
 				return nil, huma.Error404NotFound(spec.name + " not found")
 			}
 
-			value, err := store.GetByIDScoped(ctx, id, scope)
+			value, err := readStore.GetByIDScoped(ctx, id, scope)
 			if err != nil {
 				return nil, huma.Error500InternalServerError("Could not reload "+spec.name, err)
 			}
@@ -377,7 +380,7 @@ func (h *resourceHandler[T, Request, Response]) RegisterRoutes(api huma.API) {
 			if spec.scope != nil && spec.writeAccess == ownerAccess {
 				scope = func(query *gorm.DB) *gorm.DB { return spec.scope(query, actorID) }
 			}
-			rowsAffected, err := store.DeleteScoped(ctx, id, scope)
+			rowsAffected, err := writeStore.DeleteScoped(ctx, id, scope)
 			if err != nil {
 				return nil, huma.Error500InternalServerError("Could not delete "+spec.name, err)
 			}
@@ -474,15 +477,16 @@ func profileRoutes(api huma.API, db *gorm.DB) {
 		if len(updates) == 0 {
 			return nil, huma.Error400BadRequest("At least one profile field must be provided")
 		}
-		userStore := repositories.NewUserRepository(db)
-		rowsAffected, err := userStore.UpdateFieldsScoped(ctx, user.UserID, updates, nil)
+		userReadStore := repositories.NewUserReadRepository(db)
+		userWriteStore := repositories.NewUserWriteRepository(db)
+		rowsAffected, err := userWriteStore.UpdateFieldsScoped(ctx, user.UserID, updates, nil)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Could not update the current user", err)
 		}
 		if rowsAffected == 0 {
 			return nil, huma.Error404NotFound("User not found")
 		}
-		user, err = userStore.GetByID(ctx, user.UserID)
+		user, err = userReadStore.GetByID(ctx, user.UserID)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("Could not reload the current user", err)
 		}
@@ -490,7 +494,7 @@ func profileRoutes(api huma.API, db *gorm.DB) {
 	})
 }
 
-func loginMethodRoutes(api huma.API, repository *repositories.LoginMethodRepository) {
+func loginMethodRoutes(api huma.API, repository *repositories.LoginMethodReadRepository) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-current-user-login-methods",
 		Method:      "GET",

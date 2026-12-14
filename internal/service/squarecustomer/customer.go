@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/neh333/KaininAPIV2/internal/model"
-	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	squareSDK "github.com/square/square-go-sdk/v5"
 	squareclient "github.com/square/square-go-sdk/v5/client"
 )
@@ -28,6 +27,10 @@ type PersistenceError struct {
 	err error
 }
 
+type UserProfileWriter interface {
+	SetSquareCustomerProfileID(context.Context, int64, string) error
+}
+
 func (e *PersistenceError) Error() string {
 	return e.err.Error()
 }
@@ -39,7 +42,7 @@ func (e *PersistenceError) Unwrap() error {
 func FindForUser(
 	ctx context.Context,
 	client *squareclient.Client,
-	usersRepo *repositories.UserRepository,
+	usersRepo UserProfileWriter,
 	user model.User,
 ) (*squareSDK.Customer, error) {
 	if user.SquareCustomerProfileID != nil && *user.SquareCustomerProfileID != "" {
@@ -71,7 +74,7 @@ func FindForUser(
 func Ensure(
 	ctx context.Context,
 	client *squareclient.Client,
-	usersRepo *repositories.UserRepository,
+	usersRepo UserProfileWriter,
 	user *model.User,
 	profile Profile,
 ) (*squareSDK.Customer, error) {

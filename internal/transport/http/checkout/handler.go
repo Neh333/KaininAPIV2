@@ -20,19 +20,20 @@ import (
 const maxCheckoutRequestBody = 64 << 10
 
 type Handler struct {
-	usersRepo  *repositories.UserRepository
+	usersRepo  *repositories.UserReadRepository
 	square     *squareclient.Client
 	easyPost   *easypost.Client
 	dispatcher checkoutapp.Dispatcher
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB, sqclient *squareclient.Client, epClient *easypost.Client) {
-	usersRepo := repositories.NewUserRepository(db)
-	if err := checkoutapp.RegisterHandler(sqclient, usersRepo); err != nil {
+	userReadRepo := repositories.NewUserReadRepository(db)
+	userWriteRepo := repositories.NewUserWriteRepository(db)
+	if err := checkoutapp.RegisterHandler(sqclient, userReadRepo, userWriteRepo); err != nil {
 		panic(err)
 	}
 	handler := &Handler{
-		usersRepo:  usersRepo,
+		usersRepo:  userReadRepo,
 		square:     sqclient,
 		easyPost:   epClient,
 		dispatcher: checkoutapp.GoMediatRDispatcher{},

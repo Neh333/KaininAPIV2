@@ -28,18 +28,19 @@ const (
 )
 
 type Handler struct {
-	usersRepo  *repositories.UserRepository
+	usersRepo  *repositories.UserReadRepository
 	square     *squareclient.Client
 	dispatcher squareapp.Dispatcher
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB, square *squareclient.Client) {
-	usersRepo := repositories.NewUserRepository(db)
-	if err := squareapp.RegisterHandlers(square, usersRepo); err != nil {
+	userReadRepo := repositories.NewUserReadRepository(db)
+	userWriteRepo := repositories.NewUserWriteRepository(db)
+	if err := squareapp.RegisterHandlers(square, userWriteRepo); err != nil {
 		panic(err)
 	}
 	handler := &Handler{
-		usersRepo:  usersRepo,
+		usersRepo:  userReadRepo,
 		square:     square,
 		dispatcher: squareapp.GoMediatRDispatcher{},
 	}

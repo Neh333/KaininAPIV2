@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func RequireAdmin(userRepo *repositories.UserRepository) Middleware {
+func RequireAdmin(userRepo *repositories.UserReadRepository) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			sessionContainer := session.GetSessionFromRequestContext(r.Context())

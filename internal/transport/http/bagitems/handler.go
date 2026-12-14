@@ -22,9 +22,16 @@ type Handler struct {
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB) {
-	bagRepo := repositories.NewBagRepository(db)
-	bagItemsRepo := repositories.NewBagItemRepository(db)
-	if err := bagapp.RegisterHandlers(bagRepo, bagItemsRepo); err != nil {
+	bagReadRepo := repositories.NewBagReadRepository(db)
+	bagWriteRepo := repositories.NewBagWriteRepository(db)
+	bagItemReadRepo := repositories.NewBagItemReadRepository(db)
+	bagItemWriteRepo := repositories.NewBagItemWriteRepository(db)
+	if err := bagapp.RegisterHandlers(
+		bagReadRepo,
+		bagWriteRepo,
+		bagItemReadRepo,
+		bagItemWriteRepo,
+	); err != nil {
 		panic(err)
 	}
 	handler := &Handler{

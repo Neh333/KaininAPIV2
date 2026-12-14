@@ -3,7 +3,6 @@ package save_shipping_address
 import (
 	"context"
 
-	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	squarecustomerService "github.com/neh333/KaininAPIV2/internal/service/squarecustomer"
 	squareSDK "github.com/square/square-go-sdk/v5"
 	squareclient "github.com/square/square-go-sdk/v5/client"
@@ -11,10 +10,10 @@ import (
 
 type Handler struct {
 	square    *squareclient.Client
-	usersRepo *repositories.UserRepository
+	usersRepo squarecustomerService.UserProfileWriter
 }
 
-func NewHandler(square *squareclient.Client, usersRepo *repositories.UserRepository) *Handler {
+func NewHandler(square *squareclient.Client, usersRepo squarecustomerService.UserProfileWriter) *Handler {
 	return &Handler{square: square, usersRepo: usersRepo}
 }
 

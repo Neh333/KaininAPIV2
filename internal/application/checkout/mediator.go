@@ -30,8 +30,12 @@ var (
 	runtimeConfig create_checkout.Config
 )
 
-func RegisterHandler(square *squareclient.Client, usersRepo *repositories.UserRepository) error {
-	runtimeConfig.Set(square, usersRepo)
+func RegisterHandler(
+	square *squareclient.Client,
+	userReadRepo *repositories.UserReadRepository,
+	userWriteRepo *repositories.UserWriteRepository,
+) error {
+	runtimeConfig.Set(square, userReadRepo, userWriteRepo)
 	registerOnce.Do(func() {
 		registerErr = registerHandler(&runtimeConfig)
 	})

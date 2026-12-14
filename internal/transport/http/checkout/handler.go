@@ -9,8 +9,8 @@ import (
 
 	"github.com/EasyPost/easypost-go/v6"
 	"github.com/go-chi/chi/v5"
-	checkoutapp "github.com/neh333/KaininAPIV2/internal/checkout/application"
-	"github.com/neh333/KaininAPIV2/internal/checkout/application/create_checkout"
+	checkoutapp "github.com/neh333/KaininAPIV2/internal/application/checkout"
+	"github.com/neh333/KaininAPIV2/internal/application/checkout/create_checkout"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	"github.com/sirupsen/logrus"
 	squareclient "github.com/square/square-go-sdk/v5/client"

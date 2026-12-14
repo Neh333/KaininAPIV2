@@ -6,8 +6,8 @@ import (
 	"sync"
 
 	"github.com/mehdihadeli/go-mediatr"
+	"github.com/neh333/KaininAPIV2/internal/application/squarewebhook/receive_webhook"
 	"github.com/neh333/KaininAPIV2/internal/service"
-	"github.com/neh333/KaininAPIV2/internal/squarewebhook/application/receive_webhook"
 	squarewebhookclient "github.com/square/square-go-sdk/v5/webhooks/client"
 )
 

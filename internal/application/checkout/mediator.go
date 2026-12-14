@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/mehdihadeli/go-mediatr"
-	"github.com/neh333/KaininAPIV2/internal/checkout/application/create_checkout"
+	"github.com/neh333/KaininAPIV2/internal/application/checkout/create_checkout"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	squareclient "github.com/square/square-go-sdk/v5/client"
 )

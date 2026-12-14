@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	squarewebhookapp "github.com/neh333/KaininAPIV2/internal/application/squarewebhook"
+	"github.com/neh333/KaininAPIV2/internal/application/squarewebhook/receive_webhook"
 	"github.com/neh333/KaininAPIV2/internal/service"
-	squarewebhookapp "github.com/neh333/KaininAPIV2/internal/squarewebhook/application"
-	"github.com/neh333/KaininAPIV2/internal/squarewebhook/application/receive_webhook"
 	"github.com/sirupsen/logrus"
 	squarecore "github.com/square/square-go-sdk/v5/core"
 	squarewebhookclient "github.com/square/square-go-sdk/v5/webhooks/client"

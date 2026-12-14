@@ -6,9 +6,9 @@ import (
 	"sync"
 
 	"github.com/mehdihadeli/go-mediatr"
-	"github.com/neh333/KaininAPIV2/internal/bagitems/application/add_bag_item"
-	"github.com/neh333/KaininAPIV2/internal/bagitems/application/get_bag_items"
-	"github.com/neh333/KaininAPIV2/internal/bagitems/application/remove_bag_item_by_amount"
+	"github.com/neh333/KaininAPIV2/internal/application/bagitems/add_bag_item"
+	"github.com/neh333/KaininAPIV2/internal/application/bagitems/get_bag_items"
+	"github.com/neh333/KaininAPIV2/internal/application/bagitems/remove_bag_item_by_amount"
 	"github.com/neh333/KaininAPIV2/internal/model"
 )
 

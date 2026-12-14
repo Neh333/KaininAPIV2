@@ -7,8 +7,8 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	orderapp "github.com/neh333/KaininAPIV2/internal/application/orders"
 	"github.com/neh333/KaininAPIV2/internal/model"
-	orderapp "github.com/neh333/KaininAPIV2/internal/orders/application"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/middlewares"
 	"github.com/sirupsen/logrus"

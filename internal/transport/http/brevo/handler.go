@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	brevoapp "github.com/neh333/KaininAPIV2/internal/brevo/application"
+	brevoapp "github.com/neh333/KaininAPIV2/internal/application/brevo"
 	"github.com/sirupsen/logrus"
 )
 

@@ -7,8 +7,8 @@ import (
 	"sync"
 
 	"github.com/mehdihadeli/go-mediatr"
-	"github.com/neh333/KaininAPIV2/internal/brevo/application/subscribe"
-	"github.com/neh333/KaininAPIV2/internal/brevo/application/unsubscribe"
+	"github.com/neh333/KaininAPIV2/internal/application/brevo/subscribe"
+	"github.com/neh333/KaininAPIV2/internal/application/brevo/unsubscribe"
 )
 
 type Dispatcher interface {

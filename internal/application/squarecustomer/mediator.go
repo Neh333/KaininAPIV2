@@ -6,10 +6,10 @@ import (
 	"sync"
 
 	"github.com/mehdihadeli/go-mediatr"
+	"github.com/neh333/KaininAPIV2/internal/application/squarecustomer/get_shipping_address"
+	"github.com/neh333/KaininAPIV2/internal/application/squarecustomer/save_shipping_address"
 	"github.com/neh333/KaininAPIV2/internal/model"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
-	"github.com/neh333/KaininAPIV2/internal/squarecustomer/application/get_shipping_address"
-	"github.com/neh333/KaininAPIV2/internal/squarecustomer/application/save_shipping_address"
 	squareclient "github.com/square/square-go-sdk/v5/client"
 )
 

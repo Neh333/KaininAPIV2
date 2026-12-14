@@ -9,9 +9,9 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
-	bagapp "github.com/neh333/KaininAPIV2/internal/bagitems/application"
-	"github.com/neh333/KaininAPIV2/internal/bagitems/application/add_bag_item"
-	"github.com/neh333/KaininAPIV2/internal/bagitems/application/remove_bag_item_by_amount"
+	bagapp "github.com/neh333/KaininAPIV2/internal/application/bagitems"
+	"github.com/neh333/KaininAPIV2/internal/application/bagitems/add_bag_item"
+	"github.com/neh333/KaininAPIV2/internal/application/bagitems/remove_bag_item_by_amount"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/middlewares"
 	"gorm.io/gorm"

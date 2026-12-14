@@ -6,10 +6,10 @@ import (
 	"sync"
 
 	"github.com/mehdihadeli/go-mediatr"
+	"github.com/neh333/KaininAPIV2/internal/application/orders/get_all_pending_orders"
+	"github.com/neh333/KaininAPIV2/internal/application/orders/get_user_in_transit_orders"
+	"github.com/neh333/KaininAPIV2/internal/application/orders/get_user_order_history"
 	"github.com/neh333/KaininAPIV2/internal/model"
-	"github.com/neh333/KaininAPIV2/internal/orders/application/get_all_pending_orders"
-	"github.com/neh333/KaininAPIV2/internal/orders/application/get_user_in_transit_orders"
-	"github.com/neh333/KaininAPIV2/internal/orders/application/get_user_order_history"
 )
 
 type QueryDispatcher interface {

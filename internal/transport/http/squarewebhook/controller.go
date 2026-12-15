@@ -21,7 +21,7 @@ const (
 	maxWebhookBody = 2 << 20
 )
 
-type Handler struct {
+type Controller struct {
 	service         *service.SquareService
 	signatureKey    string
 	notificationURL string
@@ -30,20 +30,20 @@ type Handler struct {
 }
 
 func RegisterRoutes(router chi.Router, db *gorm.DB, signatureKey, notificationURL string) {
-	handler := &Handler{
+	controller := &Controller{
 		service:         service.NewSquareService(db),
 		signatureKey:    strings.TrimSpace(signatureKey),
 		notificationURL: strings.TrimSpace(notificationURL),
 		verifier:        squarewebhookclient.NewClient(squarecore.NewRequestOptions()),
 	}
-	if err := squarewebhookapp.RegisterHandler(handler.verifier, handler.service); err != nil {
+	if err := squarewebhookapp.RegisterHandler(controller.verifier, controller.service); err != nil {
 		panic(err)
 	}
-	handler.dispatcher = squarewebhookapp.GoMediatRDispatcher{}
-	router.Post(webhookPath, handler.ReceiveWebhook)
+	controller.dispatcher = squarewebhookapp.GoMediatRDispatcher{}
+	router.Post(webhookPath, controller.ReceiveWebhook)
 }
 
-func (h *Handler) ReceiveWebhook(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) ReceiveWebhook(w http.ResponseWriter, r *http.Request) {
 	if h.signatureKey == "" || h.notificationURL == "" {
 		http.Error(w, "Square webhook verification is not configured", http.StatusServiceUnavailable)
 		return

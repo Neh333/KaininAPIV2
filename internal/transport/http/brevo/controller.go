@@ -18,35 +18,35 @@ const (
 	listID  = 4
 )
 
-type Handler struct {
+type Controller struct {
 	apiKey     string
 	baseURL    string
 	client     *http.Client
 	dispatcher brevoapp.Dispatcher
 }
 
-func NewHandler(apiKey string) *Handler {
-	handler := &Handler{
+func NewController(apiKey string) *Controller {
+	controller := &Controller{
 		apiKey:  strings.TrimSpace(apiKey),
 		baseURL: baseURL,
 		client:  &http.Client{Timeout: 10 * time.Second},
 	}
-	handler.dispatcher = brevoapp.NewDirectDispatcher(handler.apiKey, handler.baseURL, handler.client)
-	return handler
+	controller.dispatcher = brevoapp.NewDirectDispatcher(controller.apiKey, controller.baseURL, controller.client)
+	return controller
 }
 
 func RegisterRoutes(router chi.Router, apiKey string) {
-	handler := NewHandler(apiKey)
-	if err := brevoapp.RegisterHandlers(handler.apiKey, handler.baseURL, handler.client); err != nil {
+	controller := NewController(apiKey)
+	if err := brevoapp.RegisterHandlers(controller.apiKey, controller.baseURL, controller.client); err != nil {
 		panic(err)
 	}
-	handler.dispatcher = brevoapp.GoMediatRDispatcher{}
-	router.Post("/api/brevo/subscribe", handler.Subscribe)
-	router.Get("/api/brevo/verified", handler.GetContacts)
-	router.Post("/api/brevo/unsubscribe", handler.Unsubscribe)
+	controller.dispatcher = brevoapp.GoMediatRDispatcher{}
+	router.Post("/api/brevo/subscribe", controller.Subscribe)
+	router.Get("/api/brevo/verified", controller.GetContacts)
+	router.Post("/api/brevo/unsubscribe", controller.Unsubscribe)
 }
 
-func (h *Handler) Subscribe(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) Subscribe(w http.ResponseWriter, r *http.Request) {
 	email := strings.TrimSpace(r.URL.Query().Get("email"))
 	if email == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Email is required."})
@@ -75,11 +75,11 @@ func (h *Handler) Subscribe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *Handler) GetContacts(w http.ResponseWriter, _ *http.Request) {
+func (h *Controller) GetContacts(w http.ResponseWriter, _ *http.Request) {
 	http.Error(w, "Retrieving verified contacts is not implemented.", http.StatusNotImplemented)
 }
 
-func (h *Handler) Unsubscribe(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) Unsubscribe(w http.ResponseWriter, r *http.Request) {
 	email := strings.TrimSpace(r.URL.Query().Get("email"))
 	if email == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Email is required."})
@@ -115,13 +115,13 @@ func (h *Handler) Unsubscribe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *Handler) updateDirectDispatcher() {
+func (h *Controller) updateDirectDispatcher() {
 	if dispatcher, ok := h.dispatcher.(*brevoapp.DirectDispatcher); ok {
 		dispatcher.SetConfig(h.apiKey, h.baseURL, h.client)
 	}
 }
 
-func (h *Handler) ensureConfigured(w http.ResponseWriter) bool {
+func (h *Controller) ensureConfigured(w http.ResponseWriter) bool {
 	if h.apiKey == "" {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
 			"error": "Brevo API access is not configured.",

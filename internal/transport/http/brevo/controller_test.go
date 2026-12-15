@@ -30,13 +30,13 @@ func TestSubscribeCreatesContactInConfiguredList(t *testing.T) {
 	}))
 	defer server.Close()
 
-	handler := NewHandler("test-api-key")
-	handler.baseURL = server.URL + "/v3"
-	handler.client = server.Client()
+	controller := NewController("test-api-key")
+	controller.baseURL = server.URL + "/v3"
+	controller.client = server.Client()
 	request := httptest.NewRequest(http.MethodPost, "/api/brevo/subscribe?email=person%40example.com", nil)
 	response := httptest.NewRecorder()
 
-	handler.Subscribe(response, request)
+	controller.Subscribe(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, response.Code, response.Body.String())
@@ -46,19 +46,19 @@ func TestSubscribeCreatesContactInConfiguredList(t *testing.T) {
 func TestSubscribeRejectsMissingEmailAndMissingConfiguration(t *testing.T) {
 	tests := []struct {
 		name       string
-		handler    *Handler
+		controller *Controller
 		target     string
 		wantStatus int
 	}{
 		{
 			name:       "missing email",
-			handler:    NewHandler("test-api-key"),
+			controller: NewController("test-api-key"),
 			target:     "/api/brevo/subscribe",
 			wantStatus: http.StatusBadRequest,
 		},
 		{
 			name:       "missing api key",
-			handler:    NewHandler(" "),
+			controller: NewController(" "),
 			target:     "/api/brevo/subscribe?email=person%40example.com",
 			wantStatus: http.StatusServiceUnavailable,
 		},
@@ -67,7 +67,7 @@ func TestSubscribeRejectsMissingEmailAndMissingConfiguration(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			tt.handler.Subscribe(response, httptest.NewRequest(http.MethodPost, tt.target, nil))
+			tt.controller.Subscribe(response, httptest.NewRequest(http.MethodPost, tt.target, nil))
 			if response.Code != tt.wantStatus {
 				t.Fatalf("expected status %d, got %d", tt.wantStatus, response.Code)
 			}
@@ -95,13 +95,13 @@ func TestUnsubscribeRemovesEmailFromConfiguredList(t *testing.T) {
 	}))
 	defer server.Close()
 
-	handler := NewHandler("test-api-key")
-	handler.baseURL = server.URL + "/v3"
-	handler.client = server.Client()
+	controller := NewController("test-api-key")
+	controller.baseURL = server.URL + "/v3"
+	controller.client = server.Client()
 	request := httptest.NewRequest(http.MethodPost, "/api/brevo/unsubscribe?email=person%40example.com", nil)
 	response := httptest.NewRecorder()
 
-	handler.Unsubscribe(response, request)
+	controller.Unsubscribe(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, response.Code, response.Body.String())
@@ -123,7 +123,7 @@ func TestUnsubscribeRemovesEmailFromConfiguredList(t *testing.T) {
 func TestGetContactsReturnsNotImplemented(t *testing.T) {
 	response := httptest.NewRecorder()
 
-	NewHandler("test-api-key").GetContacts(response, httptest.NewRequest(http.MethodGet, "/api/brevo/verified", nil))
+	NewController("test-api-key").GetContacts(response, httptest.NewRequest(http.MethodGet, "/api/brevo/verified", nil))
 
 	if response.Code != http.StatusNotImplemented {
 		t.Fatalf("expected status %d, got %d", http.StatusNotImplemented, response.Code)

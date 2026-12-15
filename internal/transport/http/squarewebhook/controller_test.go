@@ -19,12 +19,12 @@ const (
 )
 
 func TestReceiveWebhookVerifiesSignatureWithSquareSDK(t *testing.T) {
-	handler := testHandler(testWebhookKey, testWebhookURL)
+	controller := testController(testWebhookKey, testWebhookURL)
 	request := httptest.NewRequest(http.MethodPost, webhookPath, strings.NewReader(testWebhookBody))
 	request.Header.Set("x-square-hmacsha256-signature", testSignature)
 	response := httptest.NewRecorder()
 
-	handler.ReceiveWebhook(response, request)
+	controller.ReceiveWebhook(response, request)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, response.Code, response.Body.String())
@@ -32,12 +32,12 @@ func TestReceiveWebhookVerifiesSignatureWithSquareSDK(t *testing.T) {
 }
 
 func TestReceiveWebhookRejectsInvalidSignature(t *testing.T) {
-	handler := testHandler(testWebhookKey, testWebhookURL)
+	controller := testController(testWebhookKey, testWebhookURL)
 	request := httptest.NewRequest(http.MethodPost, webhookPath, strings.NewReader(testWebhookBody))
 	request.Header.Set("x-square-hmacsha256-signature", "invalid")
 	response := httptest.NewRecorder()
 
-	handler.ReceiveWebhook(response, request)
+	controller.ReceiveWebhook(response, request)
 
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("expected status %d, got %d", http.StatusForbidden, response.Code)
@@ -45,12 +45,12 @@ func TestReceiveWebhookRejectsInvalidSignature(t *testing.T) {
 }
 
 func TestReceiveWebhookRejectsNotificationURLMismatch(t *testing.T) {
-	handler := testHandler(testWebhookKey, testWebhookURL+"/wrong")
+	controller := testController(testWebhookKey, testWebhookURL+"/wrong")
 	request := httptest.NewRequest(http.MethodPost, webhookPath, strings.NewReader(testWebhookBody))
 	request.Header.Set("x-square-hmacsha256-signature", testSignature)
 	response := httptest.NewRecorder()
 
-	handler.ReceiveWebhook(response, request)
+	controller.ReceiveWebhook(response, request)
 
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("expected status %d, got %d", http.StatusForbidden, response.Code)
@@ -58,19 +58,19 @@ func TestReceiveWebhookRejectsNotificationURLMismatch(t *testing.T) {
 }
 
 func TestReceiveWebhookFailsClosedWithoutConfiguration(t *testing.T) {
-	handler := testHandler("", "")
+	controller := testController("", "")
 	request := httptest.NewRequest(http.MethodPost, webhookPath, strings.NewReader(testWebhookBody))
 	response := httptest.NewRecorder()
 
-	handler.ReceiveWebhook(response, request)
+	controller.ReceiveWebhook(response, request)
 
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected status %d, got %d", http.StatusServiceUnavailable, response.Code)
 	}
 }
 
-func testHandler(signatureKey, notificationURL string) *Handler {
-	return &Handler{
+func testController(signatureKey, notificationURL string) *Controller {
+	return &Controller{
 		service:         service.NewSquareService(nil),
 		signatureKey:    signatureKey,
 		notificationURL: notificationURL,

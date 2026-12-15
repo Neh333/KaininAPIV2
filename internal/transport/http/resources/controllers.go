@@ -211,16 +211,16 @@ func parseStringID(value string) (any, error) {
 	return value, nil
 }
 
-type resourceHandler[T any, Request any, Response any] struct {
+type resourceController[T any, Request any, Response any] struct {
 	db   *gorm.DB
 	spec resourceSpec[T, Request, Response]
 }
 
-func newResourceHandler[T any, Request any, Response any](
+func newResourceController[T any, Request any, Response any](
 	db *gorm.DB,
 	spec resourceSpec[T, Request, Response],
-) *resourceHandler[T, Request, Response] {
-	return &resourceHandler[T, Request, Response]{db: db, spec: spec}
+) *resourceController[T, Request, Response] {
+	return &resourceController[T, Request, Response]{db: db, spec: spec}
 }
 
 func registerResource[T any, Request any, Response any](
@@ -228,10 +228,10 @@ func registerResource[T any, Request any, Response any](
 	db *gorm.DB,
 	spec resourceSpec[T, Request, Response],
 ) {
-	newResourceHandler(db, spec).RegisterRoutes(api)
+	newResourceController(db, spec).RegisterRoutes(api)
 }
 
-func (h *resourceHandler[T, Request, Response]) RegisterRoutes(api huma.API) {
+func (h *resourceController[T, Request, Response]) RegisterRoutes(api huma.API) {
 	db := h.db
 	spec := h.spec
 	readStore := spec.readRepository

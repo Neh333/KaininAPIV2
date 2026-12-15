@@ -15,8 +15,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// Orders are created during checkout so this handler only serves order queries.
-type Handler struct {
+// Orders are created during checkout so this controller only serves order queries.
+type Controller struct {
 	queries  orderapp.QueryDispatcher
 	userRepo *repositories.UserReadRepository
 }
@@ -28,18 +28,18 @@ func RegisterRoutes(router chi.Router, db *gorm.DB) {
 		panic(err)
 	}
 
-	handler := &Handler{
+	controller := &Controller{
 		queries:  orderapp.NewGoMediatRDispatcher(),
 		userRepo: repositories.NewUserReadRepository(db),
 	}
 
-	requireAdmin := middlewares.RequireAdmin(handler.userRepo)
-	router.With(requireAdmin).Get("/api/admin/orders", handler.GetAllPendingOrders)
-	router.Get("/api/orderHistory/{userID}", handler.GetUserOrderHistory)
-	router.Get("/api/orders/inTransit/{userID}", handler.GetUserInTransitOrders)
+	requireAdmin := middlewares.RequireAdmin(controller.userRepo)
+	router.With(requireAdmin).Get("/api/admin/orders", controller.GetAllPendingOrders)
+	router.Get("/api/orderHistory/{userID}", controller.GetUserOrderHistory)
+	router.Get("/api/orders/inTransit/{userID}", controller.GetUserInTransitOrders)
 }
 
-func (h *Handler) GetAllPendingOrders(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) GetAllPendingOrders(w http.ResponseWriter, r *http.Request) {
 	orders, err := h.queries.GetAllPendingOrders(r.Context())
 	if err != nil {
 		if errors.Is(err, orderapp.ErrPendingOrderStatus) {
@@ -52,7 +52,7 @@ func (h *Handler) GetAllPendingOrders(w http.ResponseWriter, r *http.Request) {
 	writeOrdersResponse(w, orders)
 }
 
-func (h *Handler) GetUserOrderHistory(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) GetUserOrderHistory(w http.ResponseWriter, r *http.Request) {
 	userID, ok := parseUserID(r)
 	if !ok {
 		http.Error(w, "Invalid userID", http.StatusBadRequest)
@@ -68,7 +68,7 @@ func (h *Handler) GetUserOrderHistory(w http.ResponseWriter, r *http.Request) {
 	writeOrdersResponse(w, orders)
 }
 
-func (h *Handler) GetUserInTransitOrders(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) GetUserInTransitOrders(w http.ResponseWriter, r *http.Request) {
 	userID, ok := parseUserID(r)
 	if !ok {
 		http.Error(w, "Invalid userID", http.StatusBadRequest)

@@ -27,7 +27,7 @@ const (
 	maxAddressRequestBody = 16 << 10
 )
 
-type Handler struct {
+type Controller struct {
 	usersRepo  *repositories.UserReadRepository
 	square     *squareclient.Client
 	dispatcher squareapp.Dispatcher
@@ -39,13 +39,13 @@ func RegisterRoutes(router chi.Router, db *gorm.DB, square *squareclient.Client)
 	if err := squareapp.RegisterHandlers(square, userWriteRepo); err != nil {
 		panic(err)
 	}
-	handler := &Handler{
+	controller := &Controller{
 		usersRepo:  userReadRepo,
 		square:     square,
 		dispatcher: squareapp.GoMediatRDispatcher{},
 	}
-	router.Get(shippingAddressPath, handler.GetShippingAddress)
-	router.Put(shippingAddressPath, handler.SaveShippingAddress)
+	router.Get(shippingAddressPath, controller.GetShippingAddress)
+	router.Put(shippingAddressPath, controller.SaveShippingAddress)
 }
 
 type shippingAddress struct {
@@ -61,7 +61,7 @@ type shippingAddressResult struct {
 	Address *shippingAddress `json:"address"`
 }
 
-func (h *Handler) GetShippingAddress(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) GetShippingAddress(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureSquareConfigured(w) {
 		return
 	}
@@ -86,7 +86,7 @@ func (h *Handler) GetShippingAddress(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *Handler) SaveShippingAddress(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) SaveShippingAddress(w http.ResponseWriter, r *http.Request) {
 	if !h.ensureSquareConfigured(w) {
 		return
 	}
@@ -151,7 +151,7 @@ func isPersistenceError(err error) bool {
 	return errors.As(err, &persistenceError)
 }
 
-func (h *Handler) ensureSquareConfigured(w http.ResponseWriter) bool {
+func (h *Controller) ensureSquareConfigured(w http.ResponseWriter) bool {
 	if h.square == nil {
 		http.Error(w, "Square customer access is not configured", http.StatusServiceUnavailable)
 		return false
@@ -159,7 +159,7 @@ func (h *Handler) ensureSquareConfigured(w http.ResponseWriter) bool {
 	return true
 }
 
-func (h *Handler) currentUser(w http.ResponseWriter, r *http.Request) (model.User, bool) {
+func (h *Controller) currentUser(w http.ResponseWriter, r *http.Request) (model.User, bool) {
 	sessionContainer := session.GetSessionFromRequestContext(r.Context())
 	if sessionContainer == nil {
 		http.Error(w, "Authentication required", http.StatusUnauthorized)

@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-type Handler struct {
+type Controller struct {
 	dispatcher bagapp.Dispatcher
 }
 
@@ -34,15 +34,15 @@ func RegisterRoutes(router chi.Router, db *gorm.DB) {
 	); err != nil {
 		panic(err)
 	}
-	handler := &Handler{
+	controller := &Controller{
 		dispatcher: bagapp.GoMediatRDispatcher{},
 	}
-	router.Get("/api/bagitems/user/{userID}", handler.GetBagItems)
-	router.Post("/api/bagitems/add", handler.AddBagItem)
-	router.Delete("/api/bagitems/remove", handler.RemoveBagItemByAmount)
+	router.Get("/api/bagitems/user/{userID}", controller.GetBagItems)
+	router.Post("/api/bagitems/add", controller.AddBagItem)
+	router.Delete("/api/bagitems/remove", controller.RemoveBagItemByAmount)
 }
 
-func (h *Handler) GetBagItems(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) GetBagItems(w http.ResponseWriter, r *http.Request) {
 	userID, err := strconv.ParseInt(chi.URLParam(r, "userID"), 10, 64)
 	if err != nil || userID < 1 {
 		http.Error(w, "Invalid userID", http.StatusBadRequest)
@@ -76,7 +76,7 @@ func (h *Handler) GetBagItems(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) AddBagItem(w http.ResponseWriter, r *http.Request) {
 	request, err := decodeBagItemRequest(w, r)
 	if err != nil {
 		var maxBytesError *http.MaxBytesError
@@ -118,7 +118,7 @@ func (h *Handler) AddBagItem(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func (h *Handler) RemoveBagItemByAmount(w http.ResponseWriter, r *http.Request) {
+func (h *Controller) RemoveBagItemByAmount(w http.ResponseWriter, r *http.Request) {
 	request, err := decodeRemoveBagItemByAmountRequest(w, r)
 	if err != nil {
 		var maxBytesError *http.MaxBytesError

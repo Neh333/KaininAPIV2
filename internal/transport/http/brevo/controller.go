@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -75,7 +76,17 @@ func (h *Controller) Subscribe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *Controller) GetContacts(w http.ResponseWriter, _ *http.Request) {
+func (h *Controller) GetContacts(w http.ResponseWriter, r *http.Request) {
+	limit := 50
+	if value := r.URL.Query().Get("limit"); value != "" {
+		if parsed, err := strconv.Atoi(value); err == nil {
+			limit = parsed
+		}
+	}
+	if _, err := h.dispatcher.GetVerifiedContacts(r.Context(), limit); err != nil {
+		http.Error(w, "Retrieving verified contacts is not implemented.", http.StatusNotImplemented)
+		return
+	}
 	http.Error(w, "Retrieving verified contacts is not implemented.", http.StatusNotImplemented)
 }
 

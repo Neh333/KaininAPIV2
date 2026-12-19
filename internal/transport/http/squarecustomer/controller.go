@@ -10,8 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	squareapp "github.com/neh333/KaininAPIV2/internal/application/squarecustomer"
-	"github.com/neh333/KaininAPIV2/internal/application/squarecustomer/get_shipping_address"
 	"github.com/neh333/KaininAPIV2/internal/application/squarecustomer/save_shipping_address"
+	commonDTOs "github.com/neh333/KaininAPIV2/internal/common/DTOs"
 	"github.com/neh333/KaininAPIV2/internal/model"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	squarecustomerService "github.com/neh333/KaininAPIV2/internal/service/squarecustomer"
@@ -48,14 +48,7 @@ func RegisterRoutes(router chi.Router, db *gorm.DB, square *squareclient.Client)
 	router.Put(shippingAddressPath, controller.SaveShippingAddress)
 }
 
-type shippingAddress struct {
-	AddressLine1                 string `json:"addressLine1"`
-	AddressLine2                 string `json:"addressLine2"`
-	Locality                     string `json:"locality"`
-	AdministrativeDistrictLevel1 string `json:"administrativeDistrictLevel1"`
-	PostalCode                   string `json:"postalCode"`
-	Country                      string `json:"country"`
-}
+type shippingAddress = commonDTOs.SquareAddress
 
 type shippingAddressResult struct {
 	Address *shippingAddress `json:"address"`
@@ -82,7 +75,7 @@ func (h *Controller) GetShippingAddress(w http.ResponseWriter, r *http.Request) 
 	}
 
 	writeJSON(w, http.StatusOK, shippingAddressResult{
-		Address: shippingAddressFromApplication(result.Address),
+		Address: result.Address,
 	})
 }
 
@@ -114,15 +107,8 @@ func (h *Controller) SaveShippingAddress(w http.ResponseWriter, r *http.Request)
 	result, err := h.dispatcher.SaveShippingAddress(
 		r.Context(),
 		&save_shipping_address.Command{
-			User: user,
-			Address: save_shipping_address.Address{
-				AddressLine1:                 address.AddressLine1,
-				AddressLine2:                 address.AddressLine2,
-				Locality:                     address.Locality,
-				AdministrativeDistrictLevel1: address.AdministrativeDistrictLevel1,
-				PostalCode:                   address.PostalCode,
-				Country:                      address.Country,
-			},
+			User:    user,
+			Address: address,
 		},
 	)
 	if err != nil {
@@ -142,7 +128,7 @@ func (h *Controller) SaveShippingAddress(w http.ResponseWriter, r *http.Request)
 	}
 
 	writeJSON(w, http.StatusOK, shippingAddressResult{
-		Address: shippingAddressFromSaveResult(result.Address),
+		Address: &result.Address,
 	})
 }
 
@@ -179,59 +165,15 @@ func (h *Controller) currentUser(w http.ResponseWriter, r *http.Request) (model.
 	return user, true
 }
 
-func (address *shippingAddress) toSquareAddress() *squareSDK.Address {
-	country := squareSDK.Country(address.Country)
-	return &squareSDK.Address{
-		AddressLine1:                 stringPointer(address.AddressLine1),
-		AddressLine2:                 optionalString(address.AddressLine2),
-		Locality:                     stringPointer(address.Locality),
-		AdministrativeDistrictLevel1: optionalString(address.AdministrativeDistrictLevel1),
-		PostalCode:                   stringPointer(address.PostalCode),
-		Country:                      &country,
-	}
-}
-
-func addressFromSquare(address *squareSDK.Address) *shippingAddress {
+func addressFromSquare(address *squareSDK.Address) (*shippingAddress, error) {
 	if address == nil {
-		return nil
+		return nil, nil
 	}
-	country := ""
-	if value := address.GetCountry(); value != nil {
-		country = string(*value)
+	mapped, err := commonDTOs.SquareAddressFromSDK(address)
+	if err != nil {
+		return nil, err
 	}
-	return &shippingAddress{
-		AddressLine1:                 stringValue(address.GetAddressLine1()),
-		AddressLine2:                 stringValue(address.GetAddressLine2()),
-		Locality:                     stringValue(address.GetLocality()),
-		AdministrativeDistrictLevel1: stringValue(address.GetAdministrativeDistrictLevel1()),
-		PostalCode:                   stringValue(address.GetPostalCode()),
-		Country:                      country,
-	}
-}
-
-func shippingAddressFromApplication(address *get_shipping_address.Address) *shippingAddress {
-	if address == nil {
-		return nil
-	}
-	return &shippingAddress{
-		AddressLine1:                 address.AddressLine1,
-		AddressLine2:                 address.AddressLine2,
-		Locality:                     address.Locality,
-		AdministrativeDistrictLevel1: address.AdministrativeDistrictLevel1,
-		PostalCode:                   address.PostalCode,
-		Country:                      address.Country,
-	}
-}
-
-func shippingAddressFromSaveResult(address save_shipping_address.Address) *shippingAddress {
-	return &shippingAddress{
-		AddressLine1:                 address.AddressLine1,
-		AddressLine2:                 address.AddressLine2,
-		Locality:                     address.Locality,
-		AdministrativeDistrictLevel1: address.AdministrativeDistrictLevel1,
-		PostalCode:                   address.PostalCode,
-		Country:                      address.Country,
-	}
+	return &mapped, nil
 }
 
 func validateShippingAddress(address *shippingAddress) error {
@@ -250,24 +192,6 @@ func validateShippingAddress(address *shippingAddress) error {
 		return fmt.Errorf("country must be a two-letter ISO country code")
 	}
 	return nil
-}
-
-func stringPointer(value string) *string {
-	return &value
-}
-
-func optionalString(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
-}
-
-func stringValue(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

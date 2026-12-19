@@ -53,7 +53,10 @@ func TestValidateShippingAddressRejectsMissingFieldsAndInvalidCountry(t *testing
 }
 
 func TestAddressFromSquareHandlesOptionalFields(t *testing.T) {
-	address := addressFromSquare(&squareSDK.Address{})
+	address, err := addressFromSquare(&squareSDK.Address{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if address == nil {
 		t.Fatal("expected an address response")
 	}

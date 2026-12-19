@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/EasyPost/easypost-go/v6"
 	"github.com/go-chi/chi/v5"
 	checkoutapp "github.com/neh333/KaininAPIV2/internal/application/checkout"
 	"github.com/neh333/KaininAPIV2/internal/application/checkout/create_checkout"
+	"github.com/neh333/KaininAPIV2/internal/application/checkout/get_shipping_rates_by_address"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	"github.com/sirupsen/logrus"
 	squareclient "github.com/square/square-go-sdk/v5/client"
@@ -29,7 +31,26 @@ type Controller struct {
 func RegisterRoutes(router chi.Router, db *gorm.DB, sqclient *squareclient.Client, epClient *easypost.Client) {
 	userReadRepo := repositories.NewUserReadRepository(db)
 	userWriteRepo := repositories.NewUserWriteRepository(db)
-	if err := checkoutapp.RegisterHandler(sqclient, userReadRepo, userWriteRepo); err != nil {
+	bagReadRepo := repositories.NewBagReadRepository(db)
+	bagItemReadRepo := repositories.NewBagItemReadRepository(db)
+	productVariationReadRepo := repositories.NewProductVariationReadRepository(db)
+	bagItemWriteRepo := repositories.NewBagItemWriteRepository(db)
+	orderStatusReadRepo := repositories.NewOrderStatusReadRepository(db)
+	orderWriteRepo := repositories.NewOrderWriteRepository(db)
+	orderItemWriteRepo := repositories.NewOrderItemWriteRepository(db)
+	if err := checkoutapp.RegisterHandler(
+		sqclient,
+		userReadRepo,
+		userWriteRepo,
+		epClient,
+		bagReadRepo,
+		bagItemReadRepo,
+		productVariationReadRepo,
+		bagItemWriteRepo,
+		orderStatusReadRepo,
+		orderWriteRepo,
+		orderItemWriteRepo,
+	); err != nil {
 		panic(err)
 	}
 	controller := &Controller{
@@ -43,7 +64,7 @@ func RegisterRoutes(router chi.Router, db *gorm.DB, sqclient *squareclient.Clien
 	router.Get("/api/checkout/cart/user/{userID}", controller.GetUserCart)
 	router.Get("/api/checkout/cart/guest/{guestCartID}", controller.GetGuestCart)
 	router.Post("/api/checkout/addCartItem", controller.AddCartItem)
-	router.Get("/api/checkout/shippingRates", controller.GetShippingRates)
+	router.Post("/api/checkout/shippingRates", controller.GetShippingRates)
 }
 
 func (h *Controller) Checkout(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +95,12 @@ func (h *Controller) Checkout(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, CheckoutResponse{
 		SquareCustomerProfileID: result.SquareCustomerProfileID,
+		PaymentID:               result.PaymentID,
+		OrderID:                 result.OrderID,
+		AmountCents:             result.AmountCents,
+		Currency:                result.Currency,
+		TrackingCode:            result.TrackingCode,
+		LabelURL:                result.LabelURL,
 		OrderCreated:            result.OrderCreated,
 	})
 }
@@ -96,22 +123,22 @@ func decodeCheckoutRequest(w http.ResponseWriter, r *http.Request) (CheckoutRequ
 }
 
 func checkoutCommand(request CheckoutRequest) *create_checkout.Command {
+	sourceID := strings.TrimSpace(request.SourceID)
+	if sourceID == "" {
+		sourceID = strings.TrimSpace(request.PaymentMethod)
+	}
 	return &create_checkout.Command{
 		IdempotencyKey: request.IdempotencyKey,
+		BagID:          request.Bag.BagID,
+		SourceID:       sourceID,
+		ShipmentID:     request.ShipmentID,
+		RateID:         request.RateID,
 		Customer: create_checkout.Customer{
 			FirstName:   request.Customer.FirstName,
 			LastName:    request.Customer.LastName,
 			Email:       request.Customer.Email,
 			PhoneNumber: request.Customer.PhoneNumber,
-			Address: create_checkout.Address{
-				AddressLine1: request.Customer.Address.AddressLine1,
-				AddressLine2: request.Customer.Address.AddressLine2,
-				City:         request.Customer.Address.City,
-				State:        request.Customer.Address.State,
-				ZipCode:      request.Customer.Address.ZipCode,
-				Country:      request.Customer.Address.Country,
-				Phone:        request.Customer.Address.Phone,
-			},
+			Address:     request.Customer.Address,
 		},
 	}
 }
@@ -122,15 +149,7 @@ func validateCheckoutCustomer(profile *CheckoutCustomer) error {
 		LastName:    profile.LastName,
 		Email:       profile.Email,
 		PhoneNumber: profile.PhoneNumber,
-		Address: create_checkout.Address{
-			AddressLine1: profile.Address.AddressLine1,
-			AddressLine2: profile.Address.AddressLine2,
-			City:         profile.Address.City,
-			State:        profile.Address.State,
-			ZipCode:      profile.Address.ZipCode,
-			Country:      profile.Address.Country,
-			Phone:        profile.Address.Phone,
-		},
+		Address:     profile.Address,
 	}
 	if err := create_checkout.ValidateCustomer(&customer); err != nil {
 		return err
@@ -139,13 +158,7 @@ func validateCheckoutCustomer(profile *CheckoutCustomer) error {
 	profile.LastName = customer.LastName
 	profile.Email = customer.Email
 	profile.PhoneNumber = customer.PhoneNumber
-	profile.Address.AddressLine1 = customer.Address.AddressLine1
-	profile.Address.AddressLine2 = customer.Address.AddressLine2
-	profile.Address.City = customer.Address.City
-	profile.Address.State = customer.Address.State
-	profile.Address.ZipCode = customer.Address.ZipCode
-	profile.Address.Country = customer.Address.Country
-	profile.Address.Phone = customer.Address.Phone
+	profile.Address = customer.Address
 	return nil
 }
 
@@ -170,11 +183,25 @@ func (h *Controller) AddCartItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Controller) GetShippingRates(w http.ResponseWriter, r *http.Request) {
-	if _, err := decodeCheckoutAddress(w, r); err != nil {
+	request, err := decodeShippingRatesRequest(w, r)
+	if err != nil {
 		http.Error(w, "Invalid checkout address", http.StatusBadRequest)
 		return
 	}
-	http.Error(w, "Shipping rates are not implemented", http.StatusNotImplemented)
+	if err := validateCheckoutAddress(&request.Address); err != nil {
+		http.Error(w, "Invalid checkout address", http.StatusBadRequest)
+		return
+	}
+	result, err := h.dispatcher.GetShippingRates(r.Context(), &get_shipping_rates_by_address.Query{
+		BagID:   request.BagID,
+		Address: request.Address,
+	})
+	if err != nil {
+		logrus.WithError(err).Error("Failed to get checkout shipping rates")
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func decodeCheckoutAddress(w http.ResponseWriter, r *http.Request) (CheckoutAddress, error) {
@@ -191,4 +218,34 @@ func decodeCheckoutAddress(w http.ResponseWriter, r *http.Request) (CheckoutAddr
 		return CheckoutAddress{}, fmt.Errorf("decode trailing checkout address data: %w", err)
 	}
 	return address, nil
+}
+
+func decodeShippingRatesRequest(w http.ResponseWriter, r *http.Request) (ShippingRatesRequest, error) {
+	var request ShippingRatesRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCheckoutRequestBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		return ShippingRatesRequest{}, fmt.Errorf("decode shipping rates request: %w", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return ShippingRatesRequest{}, errors.New("shipping rates request contains multiple JSON values")
+		}
+		return ShippingRatesRequest{}, fmt.Errorf("decode trailing shipping rates request data: %w", err)
+	}
+	return request, nil
+}
+
+func validateCheckoutAddress(address *CheckoutAddress) error {
+	address.AddressLine1 = strings.TrimSpace(address.AddressLine1)
+	address.City = strings.TrimSpace(address.City)
+	address.ZipCode = strings.TrimSpace(address.ZipCode)
+	address.Country = strings.ToUpper(strings.TrimSpace(address.Country))
+	if address.AddressLine1 == "" || address.City == "" || address.ZipCode == "" {
+		return errors.New("street address, city, and postal code are required")
+	}
+	if len(address.Country) != 2 {
+		return errors.New("country must be a two-letter ISO country code")
+	}
+	return nil
 }

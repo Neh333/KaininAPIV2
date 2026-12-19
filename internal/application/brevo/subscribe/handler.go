@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 const maxBodySize = 1 << 20
@@ -20,12 +22,21 @@ func NewHandler(api API) *Handler {
 }
 
 func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) {
+	email := strings.TrimSpace(command.Email)
+	if email == "" {
+		return Result{}, errors.New("email is required")
+	}
+
+	listID := 4
+	if h.api.ListID != nil {
+		listID = *h.api.ListID
+	}
 	body := struct {
 		Email   string `json:"email"`
 		ListIDs []int  `json:"listIds"`
 	}{
-		Email:   command.Email,
-		ListIDs: []int{4},
+		Email:   email,
+		ListIDs: []int{listID},
 	}
 	return send(ctx, h.api, http.MethodPost, "/contacts", body)
 }

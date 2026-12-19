@@ -19,4 +19,5 @@ type API struct {
 	APIKey  string
 	BaseURL string
 	Client  Client
+	ListID  *int
 }

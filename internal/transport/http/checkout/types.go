@@ -1,5 +1,7 @@
 package checkout
 
+import commonDTOs "github.com/neh333/KaininAPIV2/internal/common/DTOs"
+
 // This file contains DTOS (essintally), commands, and queries no CQRS please
 
 type CheckoutRequest struct {
@@ -7,6 +9,9 @@ type CheckoutRequest struct {
 	PaymentMethod  string           `json:"paymentMethod"`
 	IdempotencyKey string           `json:"idempotencyKey"`
 	Customer       CheckoutCustomer `json:"customer"`
+	SourceID       string           `json:"sourceId"`
+	ShipmentID     string           `json:"shipmentId"`
+	RateID         string           `json:"rateId"`
 }
 
 type CheckoutCustomer struct {
@@ -17,23 +22,26 @@ type CheckoutCustomer struct {
 	Address     CheckoutAddress `json:"address"`
 }
 
-type CheckoutAddress struct {
-	AddressLine1 string  `json:"addressLine1"`
-	AddressLine2 *string `json:"addressLine2"`
-	City         string  `json:"city"`
-	State        string  `json:"state"`
-	ZipCode      string  `json:"zipCode"`
-	Country      string  `json:"country"`
-	Phone        string  `json:"phone"`
-}
+type CheckoutAddress = commonDTOs.Address
 
 type CheckOutShippingRequest struct {
 	Address CheckoutAddress `json:"address"`
 	Bag     CheckoutBag     `json:"bag"`
 }
 
+type ShippingRatesRequest struct {
+	BagID   int64           `json:"bagId"`
+	Address CheckoutAddress `json:"address"`
+}
+
 type CheckoutResponse struct {
 	SquareCustomerProfileID string `json:"squareCustomerProfileId"`
+	PaymentID               string `json:"paymentId"`
+	OrderID                 int64  `json:"orderId"`
+	AmountCents             int64  `json:"amountCents"`
+	Currency                string `json:"currency"`
+	TrackingCode            string `json:"trackingCode"`
+	LabelURL                string `json:"labelUrl"`
 	OrderCreated            bool   `json:"orderCreated"`
 }
 

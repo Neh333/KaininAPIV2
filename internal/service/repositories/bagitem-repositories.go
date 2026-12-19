@@ -58,6 +58,17 @@ VALUES (source.[BagID], source.[ProductVariantID], source.[Quantity]);`,
 	).Error
 }
 
+func (r *BagItemWriteRepository) DeleteItem(
+	ctx context.Context,
+	bagID int64,
+	productVariantID int64,
+) error {
+	return r.db.WithContext(ctx).
+		Where("BagID = ? AND ProductVariantID = ?", bagID, productVariantID).
+		Delete(&model.BagItem{}).
+		Error
+}
+
 func (r *BagItemWriteRepository) RemoveQuantity(
 	ctx context.Context,
 	bagID int64,

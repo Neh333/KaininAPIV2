@@ -42,7 +42,7 @@ func TestRegisterRoutesLeavesUnimplementedRoutesExplicit(t *testing.T) {
 	}
 }
 
-func TestCheckoutCreatesSquareCustomerProfileForGuest(t *testing.T) {
+func TestCheckoutRequiresShippingConfiguration(t *testing.T) {
 	squareServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -111,15 +111,8 @@ func TestCheckoutCreatesSquareCustomerProfileForGuest(t *testing.T) {
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 
-	if response.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, response.Code, response.Body.String())
-	}
-	var result CheckoutResponse
-	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
-		t.Fatal(err)
-	}
-	if result.SquareCustomerProfileID != "square-customer-123" || result.OrderCreated {
-		t.Fatalf("response = %+v", result)
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusServiceUnavailable, response.Code, response.Body.String())
 	}
 }
 

@@ -2,9 +2,10 @@ package save_shipping_address
 
 import (
 	"context"
+	"fmt"
 
+	commonDTOs "github.com/neh333/KaininAPIV2/internal/common/DTOs"
 	squarecustomerService "github.com/neh333/KaininAPIV2/internal/service/squarecustomer"
-	squareSDK "github.com/square/square-go-sdk/v5"
 	squareclient "github.com/square/square-go-sdk/v5/client"
 )
 
@@ -18,6 +19,11 @@ func NewHandler(square *squareclient.Client, usersRepo squarecustomerService.Use
 }
 
 func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) {
+	squareAddress, err := command.Address.ToSquareSDKAddress()
+	if err != nil {
+		return Result{}, fmt.Errorf("map Square shipping address: %w", err)
+	}
+
 	customer, err := squarecustomerService.Ensure(
 		ctx,
 		h.square,
@@ -28,7 +34,7 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) 
 			LastName:    command.User.LastName,
 			Email:       command.User.Email,
 			PhoneNumber: command.User.PhoneNumber,
-			Address:     toSquareAddress(command.Address),
+			Address:     squareAddress,
 		},
 	)
 	if err != nil {
@@ -37,47 +43,9 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) 
 	if customer == nil || customer.Address == nil {
 		return Result{}, ErrAddressMissing
 	}
-	address := customer.Address
-	country := ""
-	if value := address.GetCountry(); value != nil {
-		country = string(*value)
+	address, err := commonDTOs.SquareAddressFromSDK(customer.Address)
+	if err != nil {
+		return Result{}, fmt.Errorf("map saved Square shipping address: %w", err)
 	}
-	return Result{Address: Address{
-		AddressLine1:                 stringValue(address.GetAddressLine1()),
-		AddressLine2:                 stringValue(address.GetAddressLine2()),
-		Locality:                     stringValue(address.GetLocality()),
-		AdministrativeDistrictLevel1: stringValue(address.GetAdministrativeDistrictLevel1()),
-		PostalCode:                   stringValue(address.GetPostalCode()),
-		Country:                      country,
-	}}, nil
-}
-
-func toSquareAddress(address Address) *squareSDK.Address {
-	country := squareSDK.Country(address.Country)
-	return &squareSDK.Address{
-		AddressLine1:                 stringPointer(address.AddressLine1),
-		AddressLine2:                 optionalString(address.AddressLine2),
-		Locality:                     stringPointer(address.Locality),
-		AdministrativeDistrictLevel1: optionalString(address.AdministrativeDistrictLevel1),
-		PostalCode:                   stringPointer(address.PostalCode),
-		Country:                      &country,
-	}
-}
-
-func stringPointer(value string) *string {
-	return &value
-}
-
-func optionalString(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
-}
-
-func stringValue(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
+	return Result{Address: address}, nil
 }

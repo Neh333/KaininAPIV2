@@ -134,32 +134,15 @@ func (h *Handler) Handle(ctx context.Context, query *Query) (Result, error) {
 }
 
 func easypostOriginAddress() *easypost.Address {
-	street := firstNonEmpty(
-		os.Getenv("EASYPOST_FROM_ADDRESS_STREET"),
-		os.Getenv("EASYPOST_FROM_ADDRESS_Street"),
-	)
-	street2 := os.Getenv("EASYPOST_FROM_ADDRESS_STREET2")
 	return &easypost.Address{
 		Company: os.Getenv("EASYPOST_FROM_ADDRESS_COMPANY"),
-		Street1: street,
-		Street2: street2,
-		City: firstNonEmpty(
-			os.Getenv("EASYPOST_FROM_ADDRESS_CITY"),
-			os.Getenv("EASYPOST_FROM_ADDRESS_City"),
-		),
-		State: firstNonEmpty(
-			os.Getenv("EASYPOST_FROM_ADDRESS_STATE"),
-			os.Getenv("EASYPOST_FROM_ADDRESS_State"),
-		),
-		Zip: firstNonEmpty(
-			os.Getenv("EASYPOST_FROM_ADDRESS_ZIP"),
-			os.Getenv("EASYPOST_FROM_ADDRESS_Zip"),
-		),
-		Country: firstNonEmpty(
-			os.Getenv("EASYPOST_FROM_ADDRESS_COUNTRY"),
-			os.Getenv("EASYPOST_FROM_ADDRESS_Country"),
-		),
-		Phone: os.Getenv("EASYPOST_FROM_ADDRESS_PHONE"),
+		Street1: os.Getenv("EASYPOST_FROM_ADDRESS_STREET"),
+		Street2: os.Getenv("EASYPOST_FROM_ADDRESS_STREET2"),
+		City:    os.Getenv("EASYPOST_FROM_ADDRESS_CITY"),
+		State:   os.Getenv("EASYPOST_FROM_ADDRESS_STATE"),
+		Zip:     os.Getenv("EASYPOST_FROM_ADDRESS_ZIP"),
+		Country: os.Getenv("EASYPOST_FROM_ADDRESS_COUNTRY"),
+		Phone:   os.Getenv("EASYPOST_FROM_ADDRESS_PHONE"),
 	}
 }
 
@@ -171,13 +154,4 @@ func mediumParcelDimensions(quantity int64) (float64, float64, float64, float64)
 		return 24, 18, 18, 2 + float64(quantity-3)*0.5
 	}
 	return 24, 24, 24, 3 + float64(quantity-10)*0.5
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
 }

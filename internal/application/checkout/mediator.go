@@ -3,12 +3,10 @@ package application
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"sync"
 
 	"github.com/EasyPost/easypost-go/v6"
 	"github.com/mehdihadeli/go-mediatr"
-	"github.com/neh333/KaininAPIV2/internal/application/checkout/check_local_delivery"
 	"github.com/neh333/KaininAPIV2/internal/application/checkout/create_checkout"
 	"github.com/neh333/KaininAPIV2/internal/application/checkout/get_shipping_rates_by_address"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
@@ -18,7 +16,6 @@ import (
 type Dispatcher interface {
 	CreateCheckout(context.Context, *create_checkout.Command) (create_checkout.Result, error)
 	GetShippingRates(context.Context, *get_shipping_rates_by_address.Query) (get_shipping_rates_by_address.Result, error)
-	CheckLocalDelivery(context.Context, *check_local_delivery.Query) (check_local_delivery.Result, error)
 }
 
 type GoMediatRDispatcher struct{}
@@ -35,13 +32,6 @@ func (GoMediatRDispatcher) GetShippingRates(
 	query *get_shipping_rates_by_address.Query,
 ) (get_shipping_rates_by_address.Result, error) {
 	return mediatr.Send[*get_shipping_rates_by_address.Query, get_shipping_rates_by_address.Result](ctx, query)
-}
-
-func (GoMediatRDispatcher) CheckLocalDelivery(
-	ctx context.Context,
-	query *check_local_delivery.Query,
-) (check_local_delivery.Result, error) {
-	return mediatr.Send[*check_local_delivery.Query, check_local_delivery.Result](ctx, query)
 }
 
 var (
@@ -119,12 +109,6 @@ func registerHandler(
 		get_shipping_rates_by_address.Result,
 	](get_shipping_rates_by_address.NewHandler(shipping)); err != nil {
 		return fmt.Errorf("register get shipping rates query handler: %w", err)
-	}
-	if err := mediatr.RegisterRequestHandler[
-		*check_local_delivery.Query,
-		check_local_delivery.Result,
-	](check_local_delivery.NewHandler(http.DefaultClient)); err != nil {
-		return fmt.Errorf("register check local delivery query handler: %w", err)
 	}
 	return nil
 }

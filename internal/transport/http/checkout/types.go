@@ -45,10 +45,6 @@ type CheckoutResponse struct {
 	OrderCreated            bool   `json:"orderCreated"`
 }
 
-type LocalDeliveryRequest struct {
-	Address string `json:"address"`
-}
-
 type CheckoutBag struct {
 	BagID    int64             `json:"bagId"`
 	BagItems []CheckoutBagItem `json:"bagItems"`

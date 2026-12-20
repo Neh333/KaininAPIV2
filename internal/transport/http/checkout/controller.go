@@ -11,7 +11,6 @@ import (
 	"github.com/EasyPost/easypost-go/v6"
 	"github.com/go-chi/chi/v5"
 	checkoutapp "github.com/neh333/KaininAPIV2/internal/application/checkout"
-	"github.com/neh333/KaininAPIV2/internal/application/checkout/check_local_delivery"
 	"github.com/neh333/KaininAPIV2/internal/application/checkout/create_checkout"
 	"github.com/neh333/KaininAPIV2/internal/application/checkout/get_shipping_rates_by_address"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
@@ -66,7 +65,6 @@ func RegisterRoutes(router chi.Router, db *gorm.DB, sqclient *squareclient.Clien
 	router.Get("/api/checkout/cart/guest/{guestCartID}", controller.GetGuestCart)
 	router.Post("/api/checkout/addCartItem", controller.AddCartItem)
 	router.Post("/api/checkout/shippingRates", controller.GetShippingRates)
-	router.Post("/api/checkout/check-local-delivery", controller.CheckLocalDelivery)
 }
 
 func (h *Controller) Checkout(w http.ResponseWriter, r *http.Request) {
@@ -182,30 +180,6 @@ func (h *Controller) GetGuestCart(w http.ResponseWriter, r *http.Request) {
 
 func (h *Controller) AddCartItem(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "Adding cart items is not implemented", http.StatusNotImplemented)
-}
-
-func (h *Controller) CheckLocalDelivery(w http.ResponseWriter, r *http.Request) {
-	var request LocalDeliveryRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCheckoutRequestBody))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		http.Error(w, "Invalid local delivery request", http.StatusBadRequest)
-		return
-	}
-	if strings.TrimSpace(request.Address) == "" {
-		http.Error(w, "Address is required.", http.StatusBadRequest)
-		return
-	}
-	result, err := h.dispatcher.CheckLocalDelivery(
-		r.Context(),
-		&check_local_delivery.Query{Address: request.Address},
-	)
-	if err != nil {
-		logrus.WithError(err).Error("Failed to check local delivery")
-		http.Error(w, "Could not verify local delivery.", http.StatusBadGateway)
-		return
-	}
-	writeJSON(w, http.StatusOK, result)
 }
 
 func (h *Controller) GetShippingRates(w http.ResponseWriter, r *http.Request) {

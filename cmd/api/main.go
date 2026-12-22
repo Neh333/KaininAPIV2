@@ -21,6 +21,7 @@ import (
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	brevohandler "github.com/neh333/KaininAPIV2/internal/transport/http/brevo"
 	checkouthandler "github.com/neh333/KaininAPIV2/internal/transport/http/checkout"
+	productshttp "github.com/neh333/KaininAPIV2/internal/transport/http/products"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/resources"
 	squarecustomerhandler "github.com/neh333/KaininAPIV2/internal/transport/http/squarecustomer"
 	squarewebhookhandler "github.com/neh333/KaininAPIV2/internal/transport/http/squarewebhook"
@@ -101,6 +102,7 @@ func main() {
 	apiConfig.DocsRenderer = huma.DocsRendererScalar
 	api := humachi.New(router, apiConfig)
 	resources.RegisterRoutes(api, db)
+	productshttp.RegisterRoutes(api, db)
 	squarewebhookhandler.RegisterRoutes(
 		router,
 		db,

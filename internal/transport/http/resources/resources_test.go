@@ -183,8 +183,6 @@ func TestRegisterRoutesBuildsOpenAPISpec(t *testing.T) {
 		"/api/return-items/{id}",
 		"/api/product-options",
 		"/api/product-options/{id}",
-		"/api/products",
-		"/api/products/{id}",
 		"/api/product-variations",
 		"/api/product-variations/{id}",
 		"/api/roles",

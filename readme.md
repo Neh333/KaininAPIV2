@@ -43,7 +43,7 @@ Google, Apple, and GitHub sign-in providers are configured in SuperTokens Core.
 The API's SQL Server connection string is retrieved from Azure Key Vault rather
 than assembled from `DB_HOST`/`DB_USER` environment variables.
 RabbitMQ helper code remains in the repository, but `cmd/api` does not currently
-start queue consumers or connect to the RabbitMQ service in `docker-compose.yml`.
+start queue consumers or connect to RabbitMQ.
 
 ## API reference
 

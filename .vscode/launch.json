@@ -6,8 +6,8 @@
       "type": "go",
       "request": "launch",
       "mode": "auto",
-      "program": "${workspaceFolder}/backend/cmd/api",
-      "cwd": "${workspaceFolder}/backend",
+      "program": "${workspaceFolder}/cmd/api",
+      "cwd": "${workspaceFolder}",
       "env": {
         "APP_ENV": "development"
       }

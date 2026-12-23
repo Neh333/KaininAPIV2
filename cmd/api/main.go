@@ -106,6 +106,7 @@ func main() {
 	squarewebhookhandler.RegisterRoutes(
 		router,
 		db,
+		sqClient,
 		serverConfig.SquareWebhookSignatureKey,
 		serverConfig.SquareWebhookNotificationURL,
 	)

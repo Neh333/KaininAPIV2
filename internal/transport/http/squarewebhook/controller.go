@@ -11,6 +11,7 @@ import (
 	"github.com/neh333/KaininAPIV2/internal/application/squarewebhook/receive_webhook"
 	"github.com/neh333/KaininAPIV2/internal/service"
 	"github.com/sirupsen/logrus"
+	squareclient "github.com/square/square-go-sdk/v5/client"
 	squarecore "github.com/square/square-go-sdk/v5/core"
 	squarewebhookclient "github.com/square/square-go-sdk/v5/webhooks/client"
 	"gorm.io/gorm"
@@ -29,9 +30,13 @@ type Controller struct {
 	dispatcher      squarewebhookapp.Dispatcher
 }
 
-func RegisterRoutes(router chi.Router, db *gorm.DB, signatureKey, notificationURL string) {
+func RegisterRoutes(router chi.Router, db *gorm.DB, squareClient *squareclient.Client, signatureKey, notificationURL string) {
+	squareService := service.NewSquareService(db)
+	if squareClient != nil {
+		squareService = service.NewSquareService(db, squareClient.Catalog)
+	}
 	controller := &Controller{
-		service:         service.NewSquareService(db),
+		service:         squareService,
 		signatureKey:    strings.TrimSpace(signatureKey),
 		notificationURL: strings.TrimSpace(notificationURL),
 		verifier:        squarewebhookclient.NewClient(squarecore.NewRequestOptions()),

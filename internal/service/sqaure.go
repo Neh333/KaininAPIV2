@@ -5,19 +5,31 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/neh333/KaininAPIV2/internal/model"
 	"github.com/sirupsen/logrus"
+	squareSDK "github.com/square/square-go-sdk/v5"
+	"github.com/square/square-go-sdk/v5/option"
 	"gorm.io/gorm"
 )
 
 type SquareService struct {
-	db *gorm.DB
+	db      *gorm.DB
+	catalog CatalogObjectRetriever
 }
 
-func NewSquareService(db *gorm.DB) *SquareService {
-	return &SquareService{db: db}
+type CatalogObjectRetriever interface {
+	BatchGet(context.Context, *squareSDK.BatchGetCatalogObjectsRequest, ...option.RequestOption) (*squareSDK.BatchGetCatalogObjectsResponse, error)
+}
+
+func NewSquareService(db *gorm.DB, catalog ...CatalogObjectRetriever) *SquareService {
+	service := &SquareService{db: db}
+	if len(catalog) > 0 {
+		service.catalog = catalog[0]
+	}
+	return service
 }
 
 type SquareWebhookEvent struct {
@@ -41,6 +53,8 @@ type SquareCatalogObject struct {
 type SquareItemData struct {
 	Name        string                `json:"name"`
 	Description string                `json:"description"`
+	CategoryID  string                `json:"category_id"`
+	ImageURL    string                `json:"image_url"`
 	Variations  []SquareCatalogObject `json:"variations"`
 	ItemOptions []SquareItemOption    `json:"item_options"`
 }
@@ -97,6 +111,30 @@ func (s *SquareService) ProcessWebhook(ctx context.Context, event SquareWebhookE
 			}
 		}
 	}
+	if item == nil && s.catalog != nil {
+		ids := make([]string, 0, len(event.Data.Object.InventoryCounts))
+		for _, count := range event.Data.Object.InventoryCounts {
+			if count.CatalogObjectID != "" {
+				ids = append(ids, count.CatalogObjectID)
+			}
+		}
+		if len(ids) > 0 {
+			includeRelated := true
+			response, err := s.catalog.BatchGet(ctx, &squareSDK.BatchGetCatalogObjectsRequest{
+				ObjectIDs:             ids,
+				IncludeRelatedObjects: &includeRelated,
+			})
+			if err != nil {
+				return fmt.Errorf("fetch Square catalog object: %w", err)
+			}
+			if response != nil {
+				fetchedItem := catalogItemFromBatchResponse(response)
+				if fetchedItem != nil {
+					item = fetchedItem
+				}
+			}
+		}
+	}
 	if item == nil {
 		logrus.WithField("event_type", event.Type).Info("Square webhook has no related ITEM to sync")
 		return nil
@@ -109,6 +147,9 @@ func (s *SquareService) syncCatalogItem(ctx context.Context, item SquareCatalogO
 	if item.ID == "" || item.ItemData.Name == "" {
 		return errors.New("Square ITEM is missing its ID or name")
 	}
+	if s.db == nil {
+		return errors.New("Square webhook database is not configured")
+	}
 
 	countsByVariationID := make(map[string]SquareInventoryCount, len(counts))
 	for _, count := range counts {
@@ -120,6 +161,16 @@ func (s *SquareService) syncCatalogItem(ctx context.Context, item SquareCatalogO
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		product, err := findOrCreateProduct(tx, item)
 		if err != nil {
+			return err
+		}
+
+		incomingVariationIDs := make([]string, 0, len(item.ItemData.Variations))
+		for _, variation := range item.ItemData.Variations {
+			if variation.ID != "" {
+				incomingVariationIDs = append(incomingVariationIDs, variation.ID)
+			}
+		}
+		if err := deleteMissingProductVariations(tx, product.ProductID, incomingVariationIDs); err != nil {
 			return err
 		}
 
@@ -152,7 +203,10 @@ func (s *SquareService) syncCatalogItem(ctx context.Context, item SquareCatalogO
 				case count.IsDeleted:
 					available, hasAvailable = 0, true
 				case count.Quantity != "":
-					available, hasAvailable = parseQuantity([]byte(fmt.Sprintf("%q", count.Quantity)))
+					parsed, err := strconv.ParseInt(strings.TrimSpace(count.Quantity), 10, 64)
+					if err == nil {
+						available, hasAvailable = parsed, true
+					}
 				}
 			}
 			if err := upsertProductVariation(tx, product, variation, productOptionID, available, hasAvailable, allocated, hasAllocated); err != nil {
@@ -177,12 +231,16 @@ func findOrCreateProduct(tx *gorm.DB, item SquareCatalogObject) (model.Product, 
 			"Name":        item.ItemData.Name,
 			"Description": item.ItemData.Description,
 			"Price":       price,
+			"Category":    item.ItemData.CategoryID,
+			"image_uri":   item.ItemData.ImageURL,
 		}).Error; err != nil {
 			return model.Product{}, err
 		}
 		product.Name = item.ItemData.Name
 		product.Description = item.ItemData.Description
 		product.Price = price
+		product.Category = item.ItemData.CategoryID
+		product.ImageURI = item.ItemData.ImageURL
 		return product, nil
 	case !errors.Is(err, gorm.ErrRecordNotFound):
 		return model.Product{}, err
@@ -197,6 +255,8 @@ func findOrCreateProduct(tx *gorm.DB, item SquareCatalogObject) (model.Product, 
 		Name:        item.ItemData.Name,
 		Description: item.ItemData.Description,
 		Price:       price,
+		Category:    item.ItemData.CategoryID,
+		ImageURI:    item.ItemData.ImageURL,
 	}
 	if err := tx.Create(&product).Error; err != nil {
 		return model.Product{}, err
@@ -264,6 +324,26 @@ func findOrCreateProductOption(tx *gorm.DB, productID, optionValueID int64) (mod
 		return model.ProductOption{}, err
 	}
 	return productOption, nil
+}
+
+func deleteMissingProductVariations(tx *gorm.DB, productID int64, incomingIDs []string) error {
+	var existing []model.ProductVariation
+	if err := tx.Where("ProductID = ?", productID).Find(&existing).Error; err != nil {
+		return err
+	}
+
+	incoming := make(map[string]struct{}, len(incomingIDs))
+	for _, id := range incomingIDs {
+		incoming[id] = struct{}{}
+	}
+	for _, variation := range existing {
+		if _, ok := incoming[variation.SquareID]; !ok {
+			if err := tx.Delete(&variation).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func upsertProductVariation(
@@ -350,6 +430,126 @@ func optionNames(options []SquareItemOption, variation SquareCatalogObject, data
 		typeName = "Variant"
 	}
 	return typeName, strings.TrimSpace(data.Name)
+}
+
+func catalogItemFromBatchResponse(response *squareSDK.BatchGetCatalogObjectsResponse) *SquareCatalogObject {
+	catalogObjects := append([]*squareSDK.CatalogObject{}, response.GetObjects()...)
+	catalogObjects = append(catalogObjects, response.GetRelatedObjects()...)
+
+	optionNamesByID := make(map[string]string)
+	optionValueNamesByID := make(map[string]string)
+	for _, object := range catalogObjects {
+		if object == nil {
+			continue
+		}
+		switch object.GetType() {
+		case "ITEM_OPTION":
+			if object.ItemOption != nil {
+				id := object.ItemOption.ID
+				name := ""
+				if data := object.ItemOption.ItemOptionData; data != nil {
+					name = stringPointer(data.Name)
+				}
+				if id != "" && name != "" {
+					optionNamesByID[id] = name
+				}
+			}
+		case "ITEM_OPTION_VAL":
+			if object.ItemOptionVal != nil {
+				id := object.ItemOptionVal.ID
+				name := ""
+				if data := object.ItemOptionVal.ItemOptionValueData; data != nil {
+					name = stringPointer(data.Name)
+				}
+				if id != "" && name != "" {
+					optionValueNamesByID[id] = name
+				}
+			}
+		}
+	}
+
+	for _, object := range catalogObjects {
+		if object == nil || object.GetType() != "ITEM" || object.Item == nil {
+			continue
+		}
+		nested := object.Item
+		data := nested.ItemData
+		if data == nil {
+			continue
+		}
+
+		item := &SquareCatalogObject{
+			Type: "ITEM",
+			ID:   nested.ID,
+			ItemData: SquareItemData{
+				Name:        stringPointer(data.Name),
+				Description: stringPointer(data.Description),
+				CategoryID:  stringPointer(data.CategoryID),
+				Variations:  make([]SquareCatalogObject, 0, len(data.Variations)),
+			},
+		}
+
+		for _, itemOption := range data.ItemOptions {
+			if itemOption == nil {
+				continue
+			}
+			id := stringPointer(itemOption.ItemOptionID)
+			item.ItemData.ItemOptions = append(item.ItemData.ItemOptions, SquareItemOption{
+				ItemOptionID: id,
+				Name:         optionNamesByID[id],
+			})
+		}
+
+		for _, variationObject := range data.Variations {
+			if variationObject == nil || variationObject.ItemVariation == nil {
+				continue
+			}
+			nestedVariation := variationObject.ItemVariation
+			variationData := nestedVariation.ItemVariationData
+			if variationData == nil {
+				continue
+			}
+
+			variation := SquareCatalogObject{
+				Type: "ITEM_VARIATION",
+				ID:   nestedVariation.ID,
+				ItemVariationData: SquareItemVariationData{
+					Name: stringPointer(variationData.Name),
+					SKU:  stringPointer(variationData.Sku),
+				},
+			}
+			if variationData.PriceMoney != nil {
+				if amount := variationData.PriceMoney.Amount; amount != nil {
+					variation.ItemVariationData.PriceMoney.Amount = *amount
+				}
+			}
+			for _, optionValue := range variationData.ItemOptionValues {
+				if optionValue == nil {
+					continue
+				}
+				optionID := stringPointer(optionValue.ItemOptionID)
+				valueID := stringPointer(optionValue.ItemOptionValueID)
+				variation.ItemVariationData.ItemOptionValues = append(
+					variation.ItemVariationData.ItemOptionValues,
+					SquareItemOptionValue{
+						ItemOptionID:      optionID,
+						ItemOptionValueID: valueID,
+						Name:              optionValueNamesByID[valueID],
+					},
+				)
+			}
+			item.ItemData.Variations = append(item.ItemData.Variations, variation)
+		}
+		return item
+	}
+	return nil
+}
+
+func stringPointer(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 func parseQuantity(raw json.RawMessage) (int64, bool) {

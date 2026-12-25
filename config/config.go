@@ -2,9 +2,10 @@ package config
 
 import (
 	"flag"
-	"github.com/neh333/KaininAPIV2/internal/libs/utils"
 	"os"
 	"strings"
+
+	"github.com/neh333/KaininAPIV2/internal/libs/utils"
 
 	"github.com/joho/godotenv"
 	"github.com/sirupsen/logrus"
@@ -39,22 +40,6 @@ type ConfigSchema struct {
 	SupertokensAPIBasePath   string
 	SupertokensWebBasePath   string
 
-	// RabbitMQ
-	RabbitMQEnabled  bool
-	RabbitMQURL      string
-	RabbitMQPrefetch int
-
-	// OpenAI
-	OpenaiApiKey string
-	// Anthropic
-	AnthropicKey     string
-	AnthropicVersion string
-	AnthropicApiUrl  string
-	// Google
-	GeminiApiKey string
-	// Groq
-	GroqApiKey string
-
 	// JWT
 	JwtSecret             string
 	JwtRefreshTokenSecret string
@@ -71,15 +56,11 @@ type ConfigSchema struct {
 	StripeKey            string
 	StripeEndpointSecret string
 	// Square
+	SquareToken                  string
 	SquareWebhookSignatureKey    string
 	SquareWebhookNotificationURL string
 	// Brevo
 	BrevoAPIKey string
-
-	// Google
-	GoogleApi          string
-	GoogleClientId     string
-	GoogleClientSecret string
 
 	// Sentry
 	SentryDsn string
@@ -96,55 +77,39 @@ func LoadConfig() (ConfigSchema, error) {
 	if err != nil {
 		logrus.WithError(err).Error("Can't load config from .env. Problem with .env, or the server is in production environment.")
 	}
+	var config ConfigSchema
+	if os.Getenv("ENV") == "DEV" {
 
-	config := ConfigSchema{
-		Env:                      EnvType(strings.ToUpper(os.Getenv("ENV"))),
-		Port:                     os.Getenv("PORT"),
-		Version:                  os.Getenv("VERSION"),
-		DevBaseURL:               os.Getenv("DEV_BASE_URL"),
-		ProdBaseURL:              os.Getenv("PROD_BASE_URL"),
-		SupertokensConnectionURI: os.Getenv("SUPERTOKENS_CONNECTION_URI"),
-		SupertokensAPIKey:        os.Getenv("SUPERTOKENS_API_KEY"),
-		SupertokensAppName:       os.Getenv("SUPERTOKENS_APP_NAME"),
-		SupertokensAPIDomain:     os.Getenv("SUPERTOKENS_API_DOMAIN"),
-		SupertokensWebsiteDomain: os.Getenv("SUPERTOKENS_WEBSITE_DOMAIN"),
-		SupertokensAPIBasePath:   os.Getenv("SUPERTOKENS_API_BASE_PATH"),
-		SupertokensWebBasePath:   os.Getenv("SUPERTOKENS_WEBSITE_BASE_PATH"),
+		config := ConfigSchema{
+			Env:                      EnvType(strings.ToUpper(os.Getenv("ENV"))),
+			Port:                     os.Getenv("PORT"),
+			Version:                  os.Getenv("VERSION"),
+			DevBaseURL:               os.Getenv("DEV_BASE_URL"),
+			ProdBaseURL:              os.Getenv("PROD_BASE_URL"),
+			SupertokensConnectionURI: os.Getenv("SUPERTOKENS_CONNECTION_URI"),
+			SupertokensAPIKey:        os.Getenv("SUPERTOKENS_API_KEY"),
+			SupertokensAppName:       os.Getenv("SUPERTOKENS_APP_NAME"),
+			SupertokensAPIDomain:     os.Getenv("SUPERTOKENS_API_DOMAIN"),
+			SupertokensWebsiteDomain: os.Getenv("SUPERTOKENS_WEBSITE_DOMAIN"),
+			SupertokensAPIBasePath:   os.Getenv("SUPERTOKENS_API_BASE_PATH"),
+			SupertokensWebBasePath:   os.Getenv("SUPERTOKENS_WEBSITE_BASE_PATH"),
 
-		AllowedOrigins: utils.ParseCsvLine(os.Getenv("ALLOWED_ORIGINS")),
+			AllowedOrigins: utils.ParseCsvLine(os.Getenv("ALLOWED_ORIGINS")),
 
-		RabbitMQEnabled:  strings.ToLower(os.Getenv("RABBITMQ_ENABLED")) == "true",
-		RabbitMQURL:      os.Getenv("RABBITMQ_URL"),
-		RabbitMQPrefetch: utils.ParseIntWithDefault(os.Getenv("RABBITMQ_PREFETCH"), 20),
+			JwtSecret:             os.Getenv("JWT_SECRET"),
+			JwtRefreshTokenSecret: os.Getenv("JWT_REFRESH_TOKEN_SECRET"),
+			TokenExpiration:       os.Getenv("TOKEN_EXPIRATION"),
 
-		OpenaiApiKey:     os.Getenv("OPENAI_API_KEY"),
-		AnthropicKey:     os.Getenv("ANTHROPIC_KEY"),
-		AnthropicVersion: os.Getenv("ANTHROPIC_VERSION"),
-		AnthropicApiUrl:  os.Getenv("ANTHROPIC_API_URL"),
-		GeminiApiKey:     os.Getenv("GEMINI_API_KEY"),
-		GroqApiKey:       os.Getenv("GROQ_API_KEY"),
+			SquareToken:                  os.Getenv("SQUARE_TOKEN"),
+			SquareWebhookSignatureKey:    os.Getenv("TEST_SQUARE_WEBHOOK_SIGNATURE_KEY"),
+			SquareWebhookNotificationURL: os.Getenv("TEST_SQUARE_WEBHOOK_NOTIFICATION_URL"),
+			BrevoAPIKey:                  os.Getenv("BREVO_API_KEY"),
 
-		JwtSecret:             os.Getenv("JWT_SECRET"),
-		JwtRefreshTokenSecret: os.Getenv("JWT_REFRESH_TOKEN_SECRET"),
-		TokenExpiration:       os.Getenv("TOKEN_EXPIRATION"),
+			SentryDsn: os.Getenv("SENTRY_DSN"),
 
-		MailgunDomain: os.Getenv("MAILGUN_DOMAIN"),
-		MailgunApiKey: os.Getenv("MAILGUN_API_KEY"),
-		EmailHello:    os.Getenv("EMAIL_HELLO"),
-
-		StripeKey:                    os.Getenv("STRIPE_KEY"),
-		StripeEndpointSecret:         os.Getenv("STRIPE_ENDPOINT_SECRET"),
-		SquareWebhookSignatureKey:    os.Getenv("SQUARE_WEBHOOK_SIGNATURE_KEY"),
-		SquareWebhookNotificationURL: os.Getenv("SQUARE_WEBHOOK_NOTIFICATION_URL"),
-		BrevoAPIKey:                  os.Getenv("BREVO_API_KEY"),
-
-		GoogleApi:          os.Getenv("GOOGLE_API"),
-		GoogleClientId:     os.Getenv("GOOGLE_CLIENT_ID"),
-		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
-
-		SentryDsn: os.Getenv("SENTRY_DSN"),
-
-		GcpCredentialsToken: os.Getenv("GCP_CREDENTIALS_TOKEN"),
+			GcpCredentialsToken: os.Getenv("GCP_CREDENTIALS_TOKEN"),
+		}
+		return config, nil
 	}
 
 	// All config variables in the app can be accessed by config.CONFIG anywhere in the app.

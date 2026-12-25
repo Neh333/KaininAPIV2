@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
-	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets"
 	"github.com/EasyPost/easypost-go/v6"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
@@ -49,33 +47,6 @@ func main() {
 		logrus.WithError(err).Fatal("Failed to initialize SuperTokens")
 	}
 
-	credential, err := azidentity.NewDefaultAzureCredential(nil)
-	if err != nil {
-		logrus.WithError(err).Fatal("Failed to create the Azure credential")
-	}
-
-	azSecertsclient, err := azsecrets.NewClient(
-		"https://kaininkv.vault.azure.net/",
-		credential,
-		nil,
-	)
-	if err != nil {
-		logrus.WithError(err).Fatal("Failed to create the Key Vault client")
-	}
-	// connectionStringResponse, err := azSecertsclient.GetSecret(
-	// 	context.Background(),
-	// 	"KaininStoreUSDBConnString",
-	// 	"",
-	// 	nil,
-	// )
-	// if err != nil {
-	// 	logrus.WithError(err).Fatal("Failed to get the database connection string")
-	// }
-	// if connectionStringResponse.Value == nil {
-	// 	logrus.Fatal("The database connection string secret is empty")
-	// }
-
-	// db, err := gorm.Open(sqlserver.Open(*connectionStringResponse.Value), &gorm.Config{})
 	db, err := gorm.Open(sqlserver.Open(os.Getenv("MONSTER_DB_CONNECTION_STRING")), &gorm.Config{})
 	if err != nil {
 		logrus.WithError(err).Fatal("Failed to connect to SQL Server")
@@ -87,7 +58,7 @@ func main() {
 	defer sqlDB.Close()
 	logrus.Info("Successfully connected to SQL Server")
 
-	sqClient, err := newSquareClient(context.Background(), azSecertsclient, serverConfig.Env)
+	sqClient, err := newSquareClient(serverConfig.Env, serverConfig.SquareToken)
 	if err != nil {
 		logrus.WithError(err).Fatal("Failed to configure Square client")
 	}
@@ -149,26 +120,25 @@ func main() {
 	}
 }
 
-func newSquareClient(
-	ctx context.Context,
-	keyVaultClient *azsecrets.Client,
-	env config.EnvType,
-) (*squareclient.Client, error) {
-	secretName, baseURL, err := squareSettingsForEnv(env)
+func newSquareClient(env config.EnvType, configuredTokens ...string) (*squareclient.Client, error) {
+	tokenName, baseURL, err := squareSettingsForEnv(env)
 	if err != nil {
 		return nil, err
 	}
 
-	secret, err := keyVaultClient.GetSecret(ctx, secretName, "", nil)
-	if err != nil {
-		return nil, fmt.Errorf("get Square token secret %q from Key Vault: %w", secretName, err)
+	token := ""
+	if len(configuredTokens) > 0 {
+		token = strings.TrimSpace(configuredTokens[0])
 	}
-	if secret.Value == nil || strings.TrimSpace(*secret.Value) == "" {
-		return nil, fmt.Errorf("Square token secret %q is empty", secretName)
+	if token == "" {
+		token = strings.TrimSpace(os.Getenv(tokenName))
+	}
+	if token == "" {
+		return nil, fmt.Errorf("%s is not set or is empty", tokenName)
 	}
 
 	return squareclient.NewClient(
-		option.WithToken(strings.TrimSpace(*secret.Value)),
+		option.WithToken(token),
 		option.WithBaseURL(baseURL),
 	), nil
 }
@@ -176,9 +146,9 @@ func newSquareClient(
 func squareSettingsForEnv(env config.EnvType) (string, string, error) {
 	switch env {
 	case config.DEV_ENV:
-		return "SquareDevToken", square.Environments.Sandbox, nil
+		return "SQUARE_TOKEN", square.Environments.Sandbox, nil
 	case config.PROD_ENV:
-		return "SquareProdToken", square.Environments.Production, nil //not in key vault yet, need to add it
+		return "SQUARE_TOKEN", square.Environments.Production, nil
 	default:
 		return "", "", fmt.Errorf("ENV must be %q or %q, got %q", config.DEV_ENV, config.PROD_ENV, env)
 	}
@@ -209,32 +179,10 @@ func initializeSuperTokens(cfg config.ConfigSchema) error {
 		websiteBasePath = "/auth"
 	}
 
-	credential, err := azidentity.NewDefaultAzureCredential(nil)
-	if err != nil {
-		logrus.WithError(err).Fatal("Failed to create the Azure credential")
-	}
-	azSecertsclient, err := azsecrets.NewClient(
-		"https://kaininkv.vault.azure.net/",
-		credential,
-		nil,
-	)
-	if err != nil {
-		logrus.WithError(err).Fatal("Failed to create the Key Vault client")
-	}
-
-	superTokensAPIKeyResponse, err := azSecertsclient.GetSecret(
-		context.Background(),
-		"SuperTokenAPIKey",
-		"",
-		nil,
-	)
-	if err != nil {
-		logrus.WithError(err).Fatal("Failed to get the database connection string")
-	}
 	return supertokens.Init(supertokens.TypeInput{
 		Supertokens: &supertokens.ConnectionInfo{
 			ConnectionURI: cfg.SupertokensConnectionURI,
-			APIKey:        *superTokensAPIKeyResponse.Value,
+			APIKey:        cfg.SupertokensAPIKey,
 		},
 		AppInfo: supertokens.AppInfo{
 			AppName:         cfg.SupertokensAppName,

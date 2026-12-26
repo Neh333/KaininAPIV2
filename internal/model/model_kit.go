@@ -17,6 +17,34 @@ func (BagItem) TableName() string {
 	return "BagItems"
 }
 
+// BagOwner identifies a bag by account, or by session ID for guests.
+type BagOwner struct {
+	UserID    int64
+	SessionID string
+}
+
+// BagLine is a bag item with the details needed to display it.
+type BagLine struct {
+	ProductVariantID int64   `json:"productVariantId" gorm:"column:ProductVariantID"`
+	Quantity         int64   `json:"quantity" gorm:"column:Quantity"`
+	ProductID        int64   `json:"productId" gorm:"column:ProductID"`
+	ProductName      string  `json:"productName" gorm:"column:ProductName"`
+	ImageURI         string  `json:"imageUri" gorm:"column:ImageURI"`
+	OptionType       string  `json:"optionType" gorm:"column:OptionType"`
+	OptionValue      string  `json:"optionValue" gorm:"column:OptionValue"`
+	Price            float64 `json:"price" gorm:"column:Price"`
+}
+
+// ProductVariant is a variation of one product with its option names.
+type ProductVariant struct {
+	ProductVariationID int64   `gorm:"column:ProductVariationID"`
+	OptionType         string  `gorm:"column:OptionType"`
+	OptionValue        string  `gorm:"column:OptionValue"`
+	Price              float64 `gorm:"column:Price"`
+	Available          int64   `gorm:"column:Available"`
+	Allocated          int64   `gorm:"column:Allocated"`
+}
+
 type Bag struct {
 	BagID     int64     `gorm:"column:BagID;primaryKey;autoIncrement"`
 	UserID    int64     `gorm:"column:UserID"`
@@ -43,6 +71,11 @@ type NewsletterSubscription struct {
 	ConfirmedAtUtc time.Time `gorm:"column:ConfirmedAtUtc"`
 }
 
+func (OptionType) TableName() string       { return "OptionTypes" }
+func (OptionValue) TableName() string      { return "OptionValues" }
+func (ProductOption) TableName() string    { return "ProductOptions" }
+func (ProductVariation) TableName() string { return "ProductVariations" }
+
 type OptionType struct {
 	OptionTypeID   int64  `gorm:"column:OptionTypeID;primaryKey;autoIncrement"`
 	OptionTypeName string `gorm:"column:OptionTypeName"`
@@ -57,20 +90,23 @@ type OptionValue struct {
 type OrderItem struct {
 	OrderItemID      int64   `gorm:"column:OrderItemID;primaryKey;autoIncrement"`
 	OrderID          int64   `gorm:"column:OrderID"`
-	ProductID        int64   `gorm:"column:ProductID"`
 	Quantity         int64   `gorm:"column:Quantity"`
 	UnitPrice        float64 `gorm:"column:UnitPrice"`
 	ProductVariantID *int64  `gorm:"column:ProductVariantID;type:int"`
 }
 
+func (OrderItem) TableName() string { return "OrderItems" }
+
 type Order struct {
-	OrderID             int64     `gorm:"column:OrderID;primaryKey;autoIncrement"`
-	CustomerID          int64     `gorm:"column:CustomerID"`
-	OrderStatusID       int64     `gorm:"column:OrderStatusID"`
-	ExpectedArrivalDate time.Time `gorm:"column:ExpectedArrivalDate"`
-	OrderDate           time.Time `gorm:"column:OrderDate"`
-	Amount              float64   `gorm:"column:Amount"`
-	EasyPostShipmentID  int64     `gorm:"column:EasyPostShipmentID;not null"`
+	OrderID                 int64     `gorm:"column:OrderID;primaryKey;autoIncrement"`
+	CustomerID              int64     `gorm:"column:CustomerID"`
+	OrderStatusID           int64     `gorm:"column:OrderStatusID"`
+	ExpectedArrivalDate     time.Time `gorm:"column:ExpectedArrival"`
+	OrderDate               time.Time `gorm:"column:OrderDate"`
+	Amount                  float64   `gorm:"column:Amount"`
+	SquareID                string    `gorm:"column:SquareID"` // Square payment ID
+	SquareCustomerProfileID string    `gorm:"column:SquareCustomerProfileID"`
+	EasyPostShipmentID      string    `gorm:"column:EasyPostShipmentID;not null"`
 }
 
 type OrderStatus struct {
@@ -78,6 +114,8 @@ type OrderStatus struct {
 	OrderStatusName string `gorm:"column:OrderStatusName"`
 	Description     string `gorm:"column:Description"`
 }
+
+func (OrderStatus) TableName() string { return "OrderStatus" }
 
 type Return struct {
 	ReturnID           int64   `gorm:"column:ReturnID;primaryKey"`

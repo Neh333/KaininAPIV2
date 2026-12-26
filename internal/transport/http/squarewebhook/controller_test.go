@@ -71,7 +71,7 @@ func TestReceiveWebhookFailsClosedWithoutConfiguration(t *testing.T) {
 
 func testController(signatureKey, notificationURL string) *Controller {
 	return &Controller{
-		service:         service.NewSquareService(nil),
+		service:         service.NewSquareService(nil, nil, nil),
 		signatureKey:    signatureKey,
 		notificationURL: notificationURL,
 		verifier:        squarewebhookclient.NewClient(squarecore.NewRequestOptions()),

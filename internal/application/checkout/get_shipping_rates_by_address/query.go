@@ -3,8 +3,10 @@ package get_shipping_rates_by_address
 import commonDTOs "github.com/neh333/KaininAPIV2/internal/common/DTOs"
 
 type Query struct {
-	Address commonDTOs.Address
-	BagID   int64
+	Address         commonDTOs.Address
+	RecipientName   string
+	BagID           int64
+	AllowUnverified bool
 }
 
 type Result struct {

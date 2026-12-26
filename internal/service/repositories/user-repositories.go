@@ -32,6 +32,15 @@ func NewUserWriteRepository(db *gorm.DB) *UserWriteRepository {
 	return &UserWriteRepository{WriteRepository: NewWriteRepository[model.User](db)}
 }
 
+// Create leaves an unset role to the database default; zero is not a role.
+func (r *UserWriteRepository) Create(ctx context.Context, user *model.User) error {
+	query := r.db.WithContext(ctx)
+	if user.RoleID == 0 {
+		query = query.Omit("RoleID")
+	}
+	return query.Create(user).Error
+}
+
 func (r *UserWriteRepository) SetSquareCustomerProfileID(
 	ctx context.Context,
 	userID int64,

@@ -3,12 +3,14 @@ package create_checkout
 import commonDTOs "github.com/neh333/KaininAPIV2/internal/common/DTOs"
 
 type Command struct {
+	UserID         int64
 	IdempotencyKey string
-	Customer       Customer
-	BagID          int64
 	SourceID       string
 	ShipmentID     string
 	RateID         string
+	// ExpectedAmountCents is the total the shopper approved.
+	ExpectedAmountCents int64
+	Customer            Customer
 }
 
 type Customer struct {

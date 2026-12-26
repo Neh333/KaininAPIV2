@@ -100,7 +100,6 @@ func orderItemResponse(value model.OrderItem) OrderItemResponse {
 	return OrderItemResponse{
 		OrderItemID:      value.OrderItemID,
 		OrderID:          value.OrderID,
-		ProductID:        value.ProductID,
 		Quantity:         value.Quantity,
 		UnitPrice:        value.UnitPrice,
 		ProductVariantID: value.ProductVariantID,
@@ -110,7 +109,6 @@ func orderItemResponse(value model.OrderItem) OrderItemResponse {
 func orderItemModel(value OrderItemRequest) model.OrderItem {
 	return model.OrderItem{
 		OrderID:          value.OrderID,
-		ProductID:        value.ProductID,
 		Quantity:         value.Quantity,
 		UnitPrice:        value.UnitPrice,
 		ProductVariantID: value.ProductVariantID,
@@ -119,7 +117,7 @@ func orderItemModel(value OrderItemRequest) model.OrderItem {
 
 func orderItemUpdates(value OrderItemRequest) map[string]any {
 	return map[string]any{
-		"OrderID": value.OrderID, "ProductID": value.ProductID,
+		"OrderID":  value.OrderID,
 		"Quantity": value.Quantity, "UnitPrice": value.UnitPrice,
 		"ProductVariantID": value.ProductVariantID,
 	}
@@ -149,9 +147,9 @@ func orderModel(value OrderRequest) model.Order {
 func orderUpdates(value OrderRequest) map[string]any {
 	return map[string]any{
 		"CustomerID": value.CustomerID, "OrderStatusID": value.OrderStatusID,
-		"ExpectedArrivalDate": value.ExpectedArrivalDate,
-		"OrderDate":           value.OrderDate,
-		"Amount":              value.Amount,
+		"ExpectedArrival": value.ExpectedArrivalDate,
+		"OrderDate":       value.OrderDate,
+		"Amount":          value.Amount,
 	}
 }
 
@@ -283,6 +281,14 @@ func productVariationUpdates(value ProductVariationRequest) map[string]any {
 		"ProductID": value.ProductID, "SKU": value.SKU, "Allocated": value.Allocated,
 		"Available": value.Available, "InStock": value.InStock, "SquareID": value.SquareID,
 		"ProductOptionID": value.ProductOptionID, "Price": value.Price,
+	}
+}
+
+func productVariantResponse(value model.ProductVariant) ProductVariantResponse {
+	return ProductVariantResponse{
+		ProductVariationID: value.ProductVariationID, OptionType: value.OptionType,
+		OptionValue: value.OptionValue, Price: value.Price,
+		Available: max(value.Available-value.Allocated, 0),
 	}
 }
 

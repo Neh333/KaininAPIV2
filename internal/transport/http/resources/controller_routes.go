@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/neh333/KaininAPIV2/internal/model"
@@ -383,6 +384,22 @@ func registerProductVariationRoutes(api huma.API, db *gorm.DB) {
 			items = append(items, productVariationResponse(value))
 		}
 		return &listOutput[ProductVariationResponse]{Body: listBody[ProductVariationResponse]{Items: items, Limit: limit, Offset: offset}}, nil
+	})
+	huma.Register(api, huma.Operation{OperationID: "list-product-variants", Method: "GET", Path: "/api/products/{id}/variants", Summary: "List a product's variations with option names"}, func(ctx context.Context, input *idInput) (*productVariantsOutput, error) {
+		id, err := strconv.ParseInt(input.ID, 10, 64)
+		if err != nil || id < 1 {
+			return nil, huma.Error400BadRequest("ID must be a positive integer")
+		}
+		variants, err := readStore.ListByProductID(ctx, id)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("Could not list product variants", err)
+		}
+		output := &productVariantsOutput{}
+		output.Body.Items = make([]ProductVariantResponse, 0, len(variants))
+		for _, variant := range variants {
+			output.Body.Items = append(output.Body.Items, productVariantResponse(variant))
+		}
+		return output, nil
 	})
 	huma.Register(api, huma.Operation{OperationID: "get-product-variation", Method: "GET", Path: "/api/product-variations/{id}", Summary: "Get product variation"}, func(ctx context.Context, input *idInput) (*itemOutput[ProductVariationResponse], error) {
 		id, err := parseInt64ID(input.ID)

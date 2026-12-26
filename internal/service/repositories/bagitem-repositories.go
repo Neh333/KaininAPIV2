@@ -28,6 +28,28 @@ func (r *BagItemReadRepository) GetByBagID(ctx context.Context, bagID int64) ([]
 	return items, err
 }
 
+// optionJoins adds the option names of the variation aliased as v.
+const optionJoins = `LEFT JOIN ProductOptions po ON po.ProductOptionID = v.ProductOptionID
+LEFT JOIN OptionValues ov ON ov.OptionValueID = po.OptionValueID
+LEFT JOIN OptionTypes ot ON ot.OptionTypeID = ov.OptionTypeID`
+
+func (r *BagItemReadRepository) ListLines(ctx context.Context, bagID int64) ([]model.BagLine, error) {
+	lines := make([]model.BagLine, 0)
+	err := r.db.WithContext(ctx).Raw(
+		`SELECT i.ProductVariantID, i.Quantity, p.ProductID, ISNULL(p.Name, '') AS ProductName,
+ISNULL(p.image_uri, '') AS ImageURI, ISNULL(ot.OptionTypeName, '') AS OptionType,
+ISNULL(ov.OptionValueName, '') AS OptionValue, v.Price
+FROM BagItems i
+JOIN ProductVariations v ON v.ProductVariationID = i.ProductVariantID
+JOIN Products p ON p.ProductID = v.ProductID
+`+optionJoins+`
+WHERE i.BagID = ?
+ORDER BY p.Name, i.ProductVariantID`,
+		bagID,
+	).Scan(&lines).Error
+	return lines, err
+}
+
 func (r *BagItemReadRepository) GetByIDScoped(ctx context.Context, id any, scope QueryScope) (model.BagItem, error) {
 	query, key, err := bagItemQueryByKey(ctx, r.db, id, scope)
 	if err != nil {

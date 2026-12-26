@@ -24,7 +24,7 @@ func TestSquareSettingsForEnv(t *testing.T) {
 		{
 			name:      "production",
 			env:       config.PROD_ENV,
-			tokenName: "SQUARE_TOKEN",
+			tokenName: "PROD_SQUARE_TOKEN",
 			baseURL:   square.Environments.Production,
 		},
 		{name: "unknown environment", env: "STAGING", wantErr: true},

@@ -9,22 +9,18 @@ import (
 	"github.com/neh333/KaininAPIV2/internal/application/bagitems/add_bag_item"
 	"github.com/neh333/KaininAPIV2/internal/application/bagitems/get_bag_items"
 	"github.com/neh333/KaininAPIV2/internal/application/bagitems/remove_bag_item_by_amount"
-	"github.com/neh333/KaininAPIV2/internal/model"
 )
 
 type Dispatcher interface {
-	GetBagItems(context.Context, int64) ([]model.BagItem, error)
+	GetBagItems(context.Context, *get_bag_items.Query) (get_bag_items.Result, error)
 	AddBagItem(context.Context, *add_bag_item.Command) error
 	RemoveBagItem(context.Context, *remove_bag_item_by_amount.Command) error
 }
 
 type GoMediatRDispatcher struct{}
 
-func (GoMediatRDispatcher) GetBagItems(ctx context.Context, userID int64) ([]model.BagItem, error) {
-	return mediatr.Send[*get_bag_items.Query, []model.BagItem](
-		ctx,
-		&get_bag_items.Query{UserID: userID},
-	)
+func (GoMediatRDispatcher) GetBagItems(ctx context.Context, query *get_bag_items.Query) (get_bag_items.Result, error) {
+	return mediatr.Send[*get_bag_items.Query, get_bag_items.Result](ctx, query)
 }
 
 func (GoMediatRDispatcher) AddBagItem(ctx context.Context, command *add_bag_item.Command) error {
@@ -47,10 +43,12 @@ type BagReadRepository interface {
 
 type BagWriteRepository interface {
 	add_bag_item.BagWriter
+	remove_bag_item_by_amount.BagWriter
 }
 
 type BagItemReadRepository interface {
 	get_bag_items.BagItemReader
+	add_bag_item.BagItemReader
 }
 
 type BagItemWriteRepository interface {
@@ -68,9 +66,10 @@ func RegisterHandlers(
 	bagWrite BagWriteRepository,
 	bagItemRead BagItemReadRepository,
 	bagItemWrite BagItemWriteRepository,
+	stock add_bag_item.StockChecker,
 ) error {
 	registerOnce.Do(func() {
-		registerErr = registerHandlers(bagRead, bagWrite, bagItemRead, bagItemWrite)
+		registerErr = registerHandlers(bagRead, bagWrite, bagItemRead, bagItemWrite, stock)
 	})
 	return registerErr
 }
@@ -80,19 +79,20 @@ func registerHandlers(
 	bagWrite BagWriteRepository,
 	bagItemRead BagItemReadRepository,
 	bagItemWrite BagItemWriteRepository,
+	stock add_bag_item.StockChecker,
 ) error {
-	if err := mediatr.RegisterRequestHandler[*get_bag_items.Query, []model.BagItem](
+	if err := mediatr.RegisterRequestHandler[*get_bag_items.Query, get_bag_items.Result](
 		get_bag_items.NewHandler(bagRead, bagItemRead),
 	); err != nil {
 		return fmt.Errorf("register get bag items query handler: %w", err)
 	}
 	if err := mediatr.RegisterRequestHandler[*add_bag_item.Command, struct{}](
-		add_bag_item.NewHandler(bagRead, bagWrite, bagItemWrite),
+		add_bag_item.NewHandler(bagRead, bagWrite, bagItemRead, bagItemWrite, stock),
 	); err != nil {
 		return fmt.Errorf("register add bag item command handler: %w", err)
 	}
 	if err := mediatr.RegisterRequestHandler[*remove_bag_item_by_amount.Command, struct{}](
-		remove_bag_item_by_amount.NewHandler(bagItemWrite),
+		remove_bag_item_by_amount.NewHandler(bagRead, bagWrite, bagItemWrite),
 	); err != nil {
 		return fmt.Errorf("register remove bag item command handler: %w", err)
 	}

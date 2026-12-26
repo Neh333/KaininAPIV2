@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/EasyPost/easypost-go/v6"
 	"github.com/neh333/KaininAPIV2/internal/model"
@@ -16,6 +17,11 @@ import (
 type Handler struct {
 	config *Config
 }
+
+var (
+	ErrAddressUnverified     = errors.New("shipping address could not be verified")
+	ErrShippingNotConfigured = errors.New("shipping service is not configured")
+)
 
 type Config struct {
 	mu       sync.RWMutex
@@ -56,14 +62,18 @@ func NewHandler(config *Config) *Handler {
 
 func (h *Handler) Handle(ctx context.Context, query *Query) (Result, error) {
 	_, easyPost, bagItems := h.config.get()
-	if easyPost == nil {
-		return Result{}, errors.New("EasyPost client is not configured")
+	if easyPost == nil || strings.TrimSpace(easyPost.APIKey) == "" {
+		return Result{}, ErrShippingNotConfigured
 	}
 	if bagItems == nil {
 		return Result{}, errors.New("bag item reader is not configured")
 	}
 	if query.BagID <= 0 {
 		return Result{}, errors.New("bag ID is required")
+	}
+	recipientName := strings.TrimSpace(query.RecipientName)
+	if !ValidRecipientName(recipientName) {
+		return Result{}, errors.New("recipient name is required")
 	}
 
 	toAddress, err := query.Address.ToEasyPostAddress()
@@ -88,10 +98,28 @@ func (h *Handler) Handle(ctx context.Context, query *Query) (Result, error) {
 		return Result{}, errors.New("bag has no positive quantities")
 	}
 
+	verified, err := easyPost.CreateAddressWithContext(ctx, &easypost.Address{
+		Street1: toAddress.Street1,
+		Street2: toAddress.Street2,
+		City:    toAddress.City,
+		State:   toAddress.State,
+		Zip:     toAddress.Zip,
+		Country: toAddress.Country,
+	}, &easypost.CreateAddressOptions{Verify: true})
+	if err != nil {
+		return Result{}, fmt.Errorf("verify shipping address: %w", err)
+	}
+	if verified == nil || verified.Verifications == nil || verified.Verifications.Delivery == nil {
+		return Result{}, errors.New("EasyPost did not return a delivery verification")
+	}
+	if !verified.Verifications.Delivery.Success && !query.AllowUnverified {
+		return Result{}, ErrAddressUnverified
+	}
+
 	length, width, height, weight := mediumParcelDimensions(totalQuantity)
 	shipment, err := easyPost.CreateShipmentWithContext(ctx, &easypost.Shipment{
 		ToAddress: &easypost.Address{
-			Name:    strings.TrimSpace(query.Address.AddressLine1),
+			Name:    recipientName,
 			Street1: toAddress.Street1,
 			Street2: toAddress.Street2,
 			City:    toAddress.City,
@@ -131,6 +159,19 @@ func (h *Handler) Handle(ctx context.Context, query *Query) (Result, error) {
 		})
 	}
 	return Result{ShippingOptions: options}, nil
+}
+
+func ValidRecipientName(name string) bool {
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 100 {
+		return false
+	}
+	for _, char := range name {
+		if unicode.IsControl(char) {
+			return false
+		}
+	}
+	return true
 }
 
 func easypostOriginAddress() *easypost.Address {

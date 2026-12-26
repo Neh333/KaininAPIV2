@@ -65,6 +65,12 @@ type emptyOutput struct {
 	Status int
 }
 
+// CurrentUserID returns the application user ID for the request's session.
+func CurrentUserID(ctx context.Context, db *gorm.DB) (int64, error) {
+	user, err := currentUser(ctx, db)
+	return user.UserID, err
+}
+
 func currentUser(ctx context.Context, db *gorm.DB) (model.User, error) {
 	sessionContainer := session.GetSessionFromRequestContext(ctx)
 	if sessionContainer == nil {

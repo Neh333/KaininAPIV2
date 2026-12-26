@@ -33,11 +33,15 @@ func SessionMiddleware(next http.Handler, authPath string) http.Handler {
 }
 
 func isOptionalSessionRoute(method, path string) bool {
+	// Guests have bags too.
+	if path == "/api/bagitems" || strings.HasPrefix(path, "/api/bagitems/") {
+		return true
+	}
 	return method == http.MethodPost && path == "/api/checkout"
 }
 
 func isPublicWebhook(method, path string) bool {
-	return method == http.MethodPost && path == "/api/square/webhook"
+	return method == http.MethodPost && (path == "/api/square/webhook" || path == "/api/easypost/webhook")
 }
 
 func isPublicCatalogRead(method, path string) bool {

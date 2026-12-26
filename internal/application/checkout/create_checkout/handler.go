@@ -16,450 +16,333 @@ import (
 	"github.com/neh333/KaininAPIV2/internal/model"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
 	squarecustomerService "github.com/neh333/KaininAPIV2/internal/service/squarecustomer"
+	"github.com/sirupsen/logrus"
 	square "github.com/square/square-go-sdk/v5"
 	squareclient "github.com/square/square-go-sdk/v5/client"
-	"github.com/supertokens/supertokens-golang/recipe/session"
 	"gorm.io/gorm"
 )
 
-type Handler struct {
-	config *Config
+// Square's limit for a payment idempotency key.
+const maxIdempotencyKeyLength = 45
+
+type Stock interface {
+	Sellable(context.Context, int64) (int64, error)
+}
+
+type Dependencies struct {
+	DB       *gorm.DB
+	Square   *squareclient.Client // the environment that takes payments
+	EasyPost *easypost.Client
+	Stock    Stock
+	// Sandbox payments must not touch live Square customer links.
+	Sandbox bool
 }
 
 type Config struct {
-	mu            sync.RWMutex
-	userReadRepo  *repositories.UserReadRepository
-	userWriteRepo *repositories.UserWriteRepository
-	square        *squareclient.Client
-	easyPost      *easypost.Client
-	bags          *repositories.BagReadRepository
-	bagItems      *repositories.BagItemReadRepository
-	variations    *repositories.ProductVariationReadRepository
-	statuses      *repositories.OrderStatusReadRepository
-	orders        *repositories.OrderWriteRepository
-	orderItems    *repositories.OrderItemWriteRepository
-	bagItemWriter *repositories.BagItemWriteRepository
+	mu           sync.RWMutex
+	dependencies Dependencies
 }
 
-func (c *Config) Set(
-	square *squareclient.Client,
-	userReadRepo *repositories.UserReadRepository,
-	userWriteRepo *repositories.UserWriteRepository,
-	easyPost *easypost.Client,
-	bags *repositories.BagReadRepository,
-	bagItems *repositories.BagItemReadRepository,
-	variations *repositories.ProductVariationReadRepository,
-	statuses *repositories.OrderStatusReadRepository,
-	orders *repositories.OrderWriteRepository,
-	orderItems *repositories.OrderItemWriteRepository,
-	bagItemWriter *repositories.BagItemWriteRepository,
-) {
+func (c *Config) Set(dependencies Dependencies) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.square = square
-	c.userReadRepo = userReadRepo
-	c.userWriteRepo = userWriteRepo
-	c.easyPost = easyPost
-	c.bags = bags
-	c.bagItems = bagItems
-	c.variations = variations
-	c.statuses = statuses
-	c.orders = orders
-	c.orderItems = orderItems
-	c.bagItemWriter = bagItemWriter
+	c.dependencies = dependencies
 }
 
-func (c *Config) get() (
-	*squareclient.Client,
-	*repositories.UserReadRepository,
-	*repositories.UserWriteRepository,
-	*easypost.Client,
-	*repositories.BagReadRepository,
-	*repositories.BagItemReadRepository,
-	*repositories.ProductVariationReadRepository,
-	*repositories.OrderStatusReadRepository,
-	*repositories.OrderWriteRepository,
-	*repositories.OrderItemWriteRepository,
-	*repositories.BagItemWriteRepository,
-) {
+func (c *Config) get() Dependencies {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.square, c.userReadRepo, c.userWriteRepo,
-		c.easyPost, c.bags, c.bagItems, c.variations,
-		c.statuses, c.orders, c.orderItems, c.bagItemWriter
+	return c.dependencies
+}
+
+type Handler struct {
+	config *Config
 }
 
 func NewHandler(config *Config) *Handler {
 	return &Handler{config: config}
 }
 
+type cartLine struct {
+	variantID int64
+	quantity  int64
+	unitPrice float64
+}
+
+func fail(status int, message string, err error) *Failure {
+	if err == nil {
+		err = errors.New(message)
+	}
+	return &Failure{StatusCode: status, PublicMessage: message, Err: err}
+}
+
+// Handle records the order before charging, so money never moves without one.
 func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) {
-	squareClient, userReadRepo, userWriteRepo,
-		easyPostClient, bags, bagItems, variations,
-		statuses, orders, orderItems, bagItemWriter := h.config.get()
-	if squareClient == nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusServiceUnavailable,
-			PublicMessage: "Square customer access is not configured",
-			Err:           errors.New("Square client is not configured"),
-		}
+	deps := h.config.get()
+	if deps.Square == nil {
+		return Result{}, fail(http.StatusServiceUnavailable, "Payments are not configured", nil)
 	}
-	if easyPostClient == nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusServiceUnavailable,
-			PublicMessage: "Shipping access is not configured",
-			Err:           errors.New("EasyPost client is not configured"),
-		}
+	if deps.EasyPost == nil || deps.DB == nil || deps.Stock == nil {
+		return Result{}, fail(http.StatusServiceUnavailable, "Shipping is not configured", nil)
 	}
-	command.SourceID = strings.TrimSpace(command.SourceID)
-	command.ShipmentID = strings.TrimSpace(command.ShipmentID)
-	command.RateID = strings.TrimSpace(command.RateID)
-	command.IdempotencyKey = strings.TrimSpace(command.IdempotencyKey)
-	if command.SourceID == "" {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadRequest,
-			PublicMessage: "Square payment source ID is required",
-			Err:           errors.New("Square payment source ID is required"),
-		}
+	if command.UserID <= 0 {
+		return Result{}, fail(http.StatusUnauthorized, "Sign in to check out", nil)
 	}
-	if command.ShipmentID == "" || command.RateID == "" {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadRequest,
-			PublicMessage: "Shipment ID and shipping rate ID are required",
-			Err:           errors.New("shipment ID and rate ID are required"),
-		}
+	sourceID := strings.TrimSpace(command.SourceID)
+	shipmentID := strings.TrimSpace(command.ShipmentID)
+	rateID := strings.TrimSpace(command.RateID)
+	key := strings.TrimSpace(command.IdempotencyKey)
+	if sourceID == "" {
+		return Result{}, fail(http.StatusBadRequest, "Choose a payment method", nil)
 	}
-	if command.IdempotencyKey == "" || len(command.IdempotencyKey) > 256 {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadRequest,
-			PublicMessage: "A payment idempotency key is required",
-			Err:           errors.New("a payment idempotency key is required"),
-		}
+	if shipmentID == "" || rateID == "" {
+		return Result{}, fail(http.StatusBadRequest, "Choose a shipping option", nil)
 	}
-	if command.BagID <= 0 {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadRequest,
-			PublicMessage: "Bag ID is required",
-			Err:           errors.New("bag ID is required"),
-		}
+	if key == "" || len(key) > maxIdempotencyKeyLength {
+		return Result{}, fail(http.StatusBadRequest, "A payment idempotency key of at most 45 characters is required", nil)
 	}
 
+	db := deps.DB.WithContext(ctx)
+	var user model.User
+	if err := db.Where("UserID = ?", command.UserID).Take(&user).Error; err != nil {
+		return Result{}, fail(http.StatusInternalServerError, "Unable to load your account", err)
+	}
 	profile := command.Customer
-	var user *model.User
-	if sessionContainer := session.GetSessionFromRequestContext(ctx); sessionContainer != nil {
-		resolvedUser, err := userReadRepo.FindBySuperTokensUserID(ctx, sessionContainer.GetUserID())
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return Result{}, &Failure{
-				StatusCode:    http.StatusForbidden,
-				PublicMessage: "No application user is linked to this session",
-				Err:           err,
-			}
-		}
-		if err != nil {
-			return Result{}, &Failure{
-				StatusCode:    http.StatusInternalServerError,
-				PublicMessage: "Unable to load user",
-				Err:           fmt.Errorf("load authenticated user: %w", err),
-			}
-		}
-		user = &resolvedUser
+	profile.Email = user.Email
+	if strings.TrimSpace(profile.FirstName) == "" {
 		profile.FirstName = user.FirstName
+	}
+	if strings.TrimSpace(profile.LastName) == "" {
 		profile.LastName = user.LastName
-		profile.Email = user.Email
-		profile.PhoneNumber = user.PhoneNumber
 	}
-
-	if user == nil {
-		command.IdempotencyKey = strings.TrimSpace(command.IdempotencyKey)
-		if command.IdempotencyKey == "" || len(command.IdempotencyKey) > 256 {
-			return Result{}, &Failure{
-				StatusCode:    http.StatusBadRequest,
-				PublicMessage: "A checkout idempotency key is required for guest checkout",
-				Err:           errors.New("guest checkout requires an idempotency key of at most 256 characters"),
-			}
-		}
-	}
-
 	if err := ValidateCustomer(&profile); err != nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadRequest,
-			PublicMessage: err.Error(),
-			Err:           err,
-		}
+		return Result{}, fail(http.StatusBadRequest, err.Error(), err)
 	}
 
-	squareAddress, err := profile.Address.ToSquareSDKAddress()
+	bag, lines, cartCents, err := loadCart(ctx, deps, command.UserID)
 	if err != nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusInternalServerError,
-			PublicMessage: "Unable to map checkout address",
-			Err:           err,
-		}
+		return Result{}, err
 	}
 
-	customer, err := squarecustomerService.Ensure(
-		ctx,
-		squareClient,
-		userWriteRepo,
-		user,
-		squarecustomerService.Profile{
-			FirstName:      profile.FirstName,
-			LastName:       profile.LastName,
-			Email:          profile.Email,
-			PhoneNumber:    profile.PhoneNumber,
-			IdempotencyKey: command.IdempotencyKey,
-			Address:        squareAddress,
-		},
-	)
+	rate, err := deps.EasyPost.GetRateWithContext(ctx, rateID)
 	if err != nil {
-		statusCode := http.StatusBadGateway
-		publicMessage := "Unable to save Square customer"
-		var persistenceError *squarecustomerService.PersistenceError
-		if errors.As(err, &persistenceError) {
-			statusCode = http.StatusInternalServerError
-			publicMessage = "Square customer was saved but could not be linked to the account"
-		}
-		return Result{}, &Failure{
-			StatusCode:    statusCode,
-			PublicMessage: publicMessage,
-			Err:           err,
-		}
+		return Result{}, fail(http.StatusBadGateway, "Unable to load the selected shipping rate", err)
 	}
-	if customer == nil || customer.GetID() == nil || *customer.GetID() == "" {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadGateway,
-			PublicMessage: "Square did not return a customer profile ID",
-			Err:           errors.New("Square returned a customer without an ID"),
-		}
-	}
-
-	rate, err := easyPostClient.GetRateWithContext(ctx, command.RateID)
-	if err != nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadGateway,
-			PublicMessage: "Unable to load the selected shipping rate",
-			Err:           fmt.Errorf("load EasyPost rate: %w", err),
-		}
-	}
-	if rate == nil || rate.ShipmentID != command.ShipmentID {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadRequest,
-			PublicMessage: "The selected shipping rate does not belong to this shipment",
-			Err:           errors.New("shipping rate and shipment mismatch"),
-		}
-	}
-
-	cartCents, bagItemsToCheckout, err := calculateCart(ctx, bags, bagItems, variations, command.BagID)
-	if err != nil {
-		statusCode := http.StatusBadRequest
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			statusCode = http.StatusNotFound
-		}
-		return Result{}, &Failure{
-			StatusCode:    statusCode,
-			PublicMessage: err.Error(),
-			Err:           err,
-		}
+	if rate == nil || rate.ShipmentID != shipmentID {
+		return Result{}, fail(http.StatusBadRequest, "The selected shipping rate does not belong to this shipment", nil)
 	}
 	shippingCents, err := parseShippingCents(rate.Rate)
 	if err != nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadGateway,
-			PublicMessage: "Unable to read the selected shipping rate",
-			Err:           err,
-		}
+		return Result{}, fail(http.StatusBadGateway, "Unable to read the selected shipping rate", err)
 	}
-	currency := strings.ToUpper(strings.TrimSpace(rate.Currency))
-	if currency == "" {
-		currency = "USD"
+	if currency := strings.ToUpper(strings.TrimSpace(rate.Currency)); currency != "" && currency != "USD" {
+		return Result{}, fail(http.StatusBadRequest, "Only USD checkout is supported", nil)
 	}
-	if currency != "USD" {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadRequest,
-			PublicMessage: "Only USD checkout is supported",
-			Err:           fmt.Errorf("unsupported currency %q", currency),
-		}
+	amountCents := cartCents + shippingCents
+	if command.ExpectedAmountCents != amountCents {
+		return Result{}, fail(http.StatusConflict,
+			fmt.Sprintf("The total is now $%.2f. Check it and pay again.", float64(amountCents)/100), nil)
 	}
 
-	amountCents := cartCents + shippingCents
-	paymentResponse, err := squareClient.Payments.Create(ctx, &square.CreatePaymentRequest{
-		SourceID:       command.SourceID,
-		IdempotencyKey: command.IdempotencyKey,
+	statuses := repositories.NewOrderStatusReadRepository(deps.DB)
+	pending, err := statuses.FindByName(ctx, "Pending")
+	if err != nil {
+		return Result{}, fail(http.StatusInternalServerError, "Unable to start your order", err)
+	}
+	paid, err := statuses.FindByName(ctx, "Paid")
+	if err != nil {
+		return Result{}, fail(http.StatusInternalServerError, "Unable to start your order", err)
+	}
+
+	address, err := profile.Address.ToSquareSDKAddress()
+	if err != nil {
+		return Result{}, fail(http.StatusInternalServerError, "Unable to map checkout address", err)
+	}
+	customerID, err := ensureCustomer(ctx, deps, user, squarecustomerService.Profile{
+		FirstName:      profile.FirstName,
+		LastName:       profile.LastName,
+		Email:          profile.Email,
+		PhoneNumber:    profile.PhoneNumber,
+		IdempotencyKey: key,
+		Address:        address,
+	})
+	if err != nil {
+		return Result{}, fail(http.StatusBadGateway, "Unable to save your details with Square", err)
+	}
+
+	order := model.Order{
+		CustomerID:              user.UserID,
+		OrderStatusID:           pending.OrderStatusID,
+		OrderDate:               time.Now().UTC(),
+		ExpectedArrivalDate:     time.Now().UTC().AddDate(0, 0, max(rate.DeliveryDays, 0)),
+		Amount:                  float64(amountCents) / 100,
+		SquareCustomerProfileID: customerID,
+		EasyPostShipmentID:      shipmentID,
+	}
+	if err := createOrder(db, &order, lines); err != nil {
+		return Result{}, fail(http.StatusInternalServerError, "Unable to start your order. You were not charged.", err)
+	}
+
+	paymentID, err := takePayment(ctx, deps, db, order.OrderID, &square.CreatePaymentRequest{
+		SourceID:       sourceID,
+		IdempotencyKey: key,
 		AmountMoney: &square.Money{
 			Amount:   square.Int64(amountCents),
 			Currency: square.CurrencyUsd.Ptr(),
 		},
-		CustomerID:   customer.GetID(),
-		ReferenceID:  square.String(strconv.FormatInt(command.BagID, 10)),
-		Note:         square.String("Kainin store checkout"),
-		Autocomplete: square.Bool(true),
+		CustomerID:        &customerID,
+		ReferenceID:       square.String(strconv.FormatInt(order.OrderID, 10)),
+		BuyerEmailAddress: square.String(profile.Email),
+		ShippingAddress:   address,
+		Note:              square.String("Kainin store checkout"),
+		Autocomplete:      square.Bool(true),
 	})
 	if err != nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadGateway,
-			PublicMessage: "Unable to process Square payment",
-			Err:           fmt.Errorf("create Square payment: %w", err),
-		}
-	}
-	payment := paymentResponse.GetPayment()
-	if payment == nil || payment.GetID() == nil || *payment.GetID() == "" {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusBadGateway,
-			PublicMessage: "Square did not return a payment ID",
-			Err:           errors.New("Square payment response has no payment ID"),
-		}
-	}
-	paymentStatus := ""
-	if payment.Status != nil {
-		paymentStatus = *payment.Status
-	}
-	if paymentStatus != "COMPLETED" {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusPaymentRequired,
-			PublicMessage: "Square payment was not completed",
-			Err:           fmt.Errorf("Square payment status: %s", paymentStatus),
-		}
+		return Result{}, err
 	}
 
-	pendingStatus, err := statuses.FindByName(ctx, "Pending")
-	if err != nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusInternalServerError,
-			PublicMessage: "Unable to load the pending order status",
-			Err:           fmt.Errorf("load pending order status: %w", err),
+	update := db.Model(&order).Updates(map[string]any{"OrderStatusID": paid.OrderStatusID, "SquareID": paymentID})
+	if update.Error != nil || update.RowsAffected != 1 {
+		err := update.Error
+		if err == nil {
+			err = errors.New("paid order was not found")
 		}
-	}
-	bag, err := bags.GetByID(ctx, command.BagID)
-	if err != nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusNotFound,
-			PublicMessage: "Unable to load checkout bag",
-			Err:           fmt.Errorf("load bag: %w", err),
-		}
-	}
-	if user != nil && bag.UserID != user.UserID {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusForbidden,
-			PublicMessage: "The bag does not belong to this account",
-			Err:           errors.New("bag owner mismatch"),
-		}
+		logrus.WithError(err).WithFields(logrus.Fields{"order_id": order.OrderID, "payment_id": paymentID}).
+			Error("Payment succeeded but the order was not marked paid")
+		return Result{}, fail(http.StatusBadGateway, fmt.Sprintf(
+			"Your payment was received, but we couldn't confirm order %d. Don't pay again; contact us.", order.OrderID), err)
 	}
 
-	order := &model.Order{
-		CustomerID:          bag.UserID,
-		OrderStatusID:       pendingStatus.OrderStatusID,
-		OrderDate:           time.Now().UTC(),
-		ExpectedArrivalDate: time.Now().UTC(),
-		Amount:              float64(amountCents) / 100,
-	}
-	if err := orders.Create(ctx, order); err != nil {
-		return Result{}, &Failure{
-			StatusCode:    http.StatusInternalServerError,
-			PublicMessage: "Unable to create the pending order",
-			Err:           fmt.Errorf("create order: %w", err),
-		}
-	}
-	for _, bagItem := range bagItemsToCheckout {
-		variation, err := variations.GetByID(ctx, bagItem.ProductVariantID)
-		if err != nil {
-			return Result{}, &Failure{
-				StatusCode:    http.StatusInternalServerError,
-				PublicMessage: "Unable to create order items",
-				Err:           fmt.Errorf("load product variation %d: %w", bagItem.ProductVariantID, err),
-			}
-		}
-		variantID := bagItem.ProductVariantID
-		if err := orderItems.Create(ctx, &model.OrderItem{
-			OrderID:          order.OrderID,
-			ProductID:        variation.ProductID,
-			Quantity:         bagItem.Quantity,
-			UnitPrice:        variation.Price,
-			ProductVariantID: &variantID,
-		}); err != nil {
-			return Result{}, &Failure{
-				StatusCode:    http.StatusInternalServerError,
-				PublicMessage: "Unable to create order items",
-				Err:           fmt.Errorf("create order item: %w", err),
-			}
-		}
-	}
-
-	purchased, purchaseErr := easyPostClient.BuyShipmentWithContext(
-		ctx,
-		command.ShipmentID,
-		&easypost.Rate{ID: command.RateID},
-		"",
-	)
-	trackingCode := ""
-	labelURL := ""
-	if purchaseErr == nil && purchased != nil {
-		trackingCode = purchased.TrackingCode
-		if purchased.PostageLabel != nil {
-			labelURL = purchased.PostageLabel.LabelURL
-		}
-	}
-
-	for _, bagItem := range bagItemsToCheckout {
-		if err := bagItemWriter.DeleteItem(ctx, bagItem.BagID, bagItem.ProductVariantID); err != nil {
-			return Result{}, &Failure{
-				StatusCode:    http.StatusInternalServerError,
-				PublicMessage: "Unable to clear the checkout bag",
-				Err:           fmt.Errorf("clear bag item: %w", err),
-			}
-		}
-	}
-
-	return Result{
-		SquareCustomerProfileID: *customer.GetID(),
-		PaymentID:               *payment.GetID(),
+	result := Result{
+		SquareCustomerProfileID: customerID,
+		PaymentID:               paymentID,
 		OrderID:                 order.OrderID,
 		AmountCents:             amountCents,
-		Currency:                currency,
-		TrackingCode:            trackingCode,
-		LabelURL:                labelURL,
+		Currency:                "USD",
 		OrderCreated:            true,
-	}, nil
+	}
+	if err := db.Where("BagID = ?", bag.BagID).Delete(&model.BagItem{}).Error; err != nil {
+		logrus.WithError(err).WithField("order_id", order.OrderID).Error("Failed to empty the bag")
+	}
+	return result, nil
 }
 
-func calculateCart(
-	ctx context.Context,
-	bags *repositories.BagReadRepository,
-	bagItems *repositories.BagItemReadRepository,
-	variations *repositories.ProductVariationReadRepository,
-	bagID int64,
-) (int64, []model.BagItem, error) {
-	if _, err := bags.GetByID(ctx, bagID); err != nil {
-		return 0, nil, fmt.Errorf("load bag: %w", err)
+func loadCart(ctx context.Context, deps Dependencies, userID int64) (model.Bag, []cartLine, int64, error) {
+	empty := fail(http.StatusBadRequest, "Your bag is empty", nil)
+	bag, err := repositories.NewBagReadRepository(deps.DB).FindByUserID(ctx, userID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.Bag{}, nil, 0, empty
 	}
-	items, err := bagItems.GetByBagID(ctx, bagID)
 	if err != nil {
-		return 0, nil, fmt.Errorf("load bag items: %w", err)
+		return model.Bag{}, nil, 0, fail(http.StatusInternalServerError, "Unable to load your bag", err)
 	}
-	if len(items) == 0 {
-		return 0, nil, errors.New("bag is empty")
+	items, err := repositories.NewBagItemReadRepository(deps.DB).GetByBagID(ctx, bag.BagID)
+	if err != nil {
+		return model.Bag{}, nil, 0, fail(http.StatusInternalServerError, "Unable to load your bag", err)
 	}
 
-	totalCents := int64(0)
+	variations := repositories.NewProductVariationReadRepository(deps.DB)
+	var lines []cartLine
+	total := int64(0)
 	for _, item := range items {
 		if item.Quantity <= 0 {
 			continue
 		}
 		variation, err := variations.GetByID(ctx, item.ProductVariantID)
 		if err != nil {
-			return 0, nil, fmt.Errorf("load product variation %d: %w", item.ProductVariantID, err)
+			return model.Bag{}, nil, 0, fail(http.StatusInternalServerError, "Unable to load your bag", err)
 		}
-		totalCents += int64(math.Round(variation.Price*100)) * item.Quantity
+		sellable, err := deps.Stock.Sellable(ctx, item.ProductVariantID)
+		if err != nil {
+			return model.Bag{}, nil, 0, fail(http.StatusInternalServerError, "Unable to check stock", err)
+		}
+		if item.Quantity > sellable {
+			return model.Bag{}, nil, 0, fail(http.StatusConflict,
+				fmt.Sprintf("Only %d left of one item in your bag. Update your bag and try again.", sellable), nil)
+		}
+		lines = append(lines, cartLine{variantID: item.ProductVariantID, quantity: item.Quantity, unitPrice: variation.Price})
+		total += int64(math.Round(variation.Price*100)) * item.Quantity
 	}
-	if totalCents <= 0 {
-		return 0, nil, errors.New("cart total must be greater than zero")
+	if total <= 0 {
+		return model.Bag{}, nil, 0, empty
 	}
-	return totalCents, items, nil
+	return bag, lines, total, nil
+}
+
+type sandboxProfiles struct{}
+
+func (sandboxProfiles) SetSquareCustomerProfileID(context.Context, int64, string) error { return nil }
+
+func ensureCustomer(ctx context.Context, deps Dependencies, user model.User, profile squarecustomerService.Profile) (string, error) {
+	var profiles squarecustomerService.UserProfileWriter = repositories.NewUserWriteRepository(deps.DB)
+	if deps.Sandbox {
+		// Live customer IDs do not exist in the Sandbox, and must not be replaced.
+		user.SquareCustomerProfileID = nil
+		profiles = sandboxProfiles{}
+	}
+	customer, err := squarecustomerService.Ensure(ctx, deps.Square, profiles, &user, profile)
+	if err != nil {
+		return "", err
+	}
+	if customer == nil || customer.GetID() == nil || *customer.GetID() == "" {
+		return "", errors.New("Square returned a customer without an ID")
+	}
+	return *customer.GetID(), nil
+}
+
+func createOrder(db *gorm.DB, order *model.Order, lines []cartLine) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(order).Error; err != nil {
+			return fmt.Errorf("create order: %w", err)
+		}
+		for _, line := range lines {
+			variantID := line.variantID
+			if err := tx.Create(&model.OrderItem{
+				OrderID:          order.OrderID,
+				Quantity:         line.quantity,
+				UnitPrice:        line.unitPrice,
+				ProductVariantID: &variantID,
+			}).Error; err != nil {
+				return fmt.Errorf("create order item: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// takePayment retains the order whenever Square's outcome needs review.
+func takePayment(ctx context.Context, deps Dependencies, db *gorm.DB, orderID int64, request *square.CreatePaymentRequest) (string, error) {
+	const declined = "Your payment was not accepted. You were not charged."
+	response, err := deps.Square.Payments.Create(ctx, request)
+	if err != nil {
+		return "", fail(http.StatusBadGateway, fmt.Sprintf(
+			"We couldn't confirm your payment. Don't pay again; contact us about order %d.", orderID), err)
+	}
+
+	payment := response.GetPayment()
+	if payment != nil && payment.GetID() != nil && *payment.GetID() != "" &&
+		(payment.Status == nil || *payment.Status != "COMPLETED") {
+		paymentID := *payment.GetID()
+		logrus.WithFields(logrus.Fields{"order_id": orderID, "payment_id": paymentID}).
+			Warn("Payment was not completed")
+		if err := db.Model(&model.Order{}).Where("OrderID = ?", orderID).Update("SquareID", paymentID).Error; err != nil {
+			logrus.WithError(err).WithField("order_id", orderID).Error("Failed to record payment for review")
+		}
+	}
+	if payment != nil && payment.Status != nil && (*payment.Status == "FAILED" || *payment.Status == "CANCELED") {
+		return "", fail(http.StatusPaymentRequired, declined, nil)
+	}
+	if payment == nil || payment.GetID() == nil || *payment.GetID() == "" || payment.Status == nil || *payment.Status != "COMPLETED" {
+		return "", fail(http.StatusBadGateway, fmt.Sprintf(
+			"We couldn't confirm your payment. Don't pay again; contact us about order %d.", orderID), nil)
+	}
+	return *payment.GetID(), nil
 }
 
 func parseShippingCents(value string) (int64, error) {
 	rate, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
 	if err != nil || rate < 0 {
-		return 0, errors.New("invalid EasyPost shipping rate")
+		return 0, fmt.Errorf("invalid shipping rate %q", value)
 	}
 	return int64(math.Round(rate * 100)), nil
 }

@@ -68,7 +68,6 @@ type OptionValueResponse struct {
 
 type OrderItemRequest struct {
 	OrderID          int64   `json:"orderId"`
-	ProductID        int64   `json:"productId"`
 	Quantity         int64   `json:"quantity"`
 	UnitPrice        float64 `json:"unitPrice"`
 	ProductVariantID *int64  `json:"productVariantId"`
@@ -77,7 +76,6 @@ type OrderItemRequest struct {
 type OrderItemResponse struct {
 	OrderItemID      int64   `json:"orderItemId"`
 	OrderID          int64   `json:"orderId"`
-	ProductID        int64   `json:"productId"`
 	Quantity         int64   `json:"quantity"`
 	UnitPrice        float64 `json:"unitPrice"`
 	ProductVariantID *int64  `json:"productVariantId"`
@@ -191,6 +189,21 @@ type ProductVariationResponse struct {
 	SquareID           string  `json:"squareId"`
 	ProductOptionID    int64   `json:"productOptionId"`
 	Price              float64 `json:"price"`
+}
+
+type ProductVariantResponse struct {
+	ProductVariationID int64   `json:"productVariationId"`
+	OptionType         string  `json:"optionType"`
+	OptionValue        string  `json:"optionValue"`
+	Price              float64 `json:"price"`
+	// Available is how many can be bought.
+	Available int64 `json:"available"`
+}
+
+type productVariantsOutput struct {
+	Body struct {
+		Items []ProductVariantResponse `json:"items"`
+	}
 }
 
 type RoleRequest struct {

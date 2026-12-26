@@ -7,13 +7,19 @@ import (
 )
 
 type Query struct {
-	UserID int64
+	Owner model.BagOwner
+}
+
+// Result has a zero BagID when the owner has no bag yet.
+type Result struct {
+	BagID int64
+	Lines []model.BagLine
 }
 
 type BagReader interface {
-	FindByUserID(context.Context, int64) (model.Bag, error)
+	FindByOwner(context.Context, model.BagOwner) (model.Bag, error)
 }
 
 type BagItemReader interface {
-	GetByBagID(context.Context, int64) ([]model.BagItem, error)
+	ListLines(context.Context, int64) ([]model.BagLine, error)
 }

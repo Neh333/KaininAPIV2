@@ -15,11 +15,19 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/neh333/KaininAPIV2/config"
+	"github.com/neh333/KaininAPIV2/internal/application/checkout/create_checkout"
+	"github.com/neh333/KaininAPIV2/internal/service"
 	"github.com/neh333/KaininAPIV2/internal/service/bagcleanup"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
+	"github.com/neh333/KaininAPIV2/internal/transport/http/adminorders"
+	"github.com/neh333/KaininAPIV2/internal/transport/http/adminrefunds"
+	bagitemshandler "github.com/neh333/KaininAPIV2/internal/transport/http/bagitems"
 	brevohandler "github.com/neh333/KaininAPIV2/internal/transport/http/brevo"
 	checkouthandler "github.com/neh333/KaininAPIV2/internal/transport/http/checkout"
+	"github.com/neh333/KaininAPIV2/internal/transport/http/easypostwebhook"
+	"github.com/neh333/KaininAPIV2/internal/transport/http/ordertracking"
 	productshttp "github.com/neh333/KaininAPIV2/internal/transport/http/products"
+	"github.com/neh333/KaininAPIV2/internal/transport/http/refundrequests"
 	"github.com/neh333/KaininAPIV2/internal/transport/http/resources"
 	squarecustomerhandler "github.com/neh333/KaininAPIV2/internal/transport/http/squarecustomer"
 	squarewebhookhandler "github.com/neh333/KaininAPIV2/internal/transport/http/squarewebhook"
@@ -74,19 +82,44 @@ func main() {
 	api := humachi.New(router, apiConfig)
 	resources.RegisterRoutes(api, db)
 	productshttp.RegisterRoutes(api, db)
+	squareService := service.NewSquareService(db, sqClient.Catalog, sqClient.Inventory)
+	productshttp.RegisterImageRoutes(api, db, squareService)
+	adminorders.RegisterRoutes(router, db)
+	refundrequests.RegisterRoutes(router, db)
+	bagitemshandler.RegisterRoutes(router, db, squareService)
 	squarewebhookhandler.RegisterRoutes(
 		router,
-		db,
-		sqClient,
+		squareService,
 		serverConfig.SquareWebhookSignatureKey,
 		serverConfig.SquareWebhookNotificationURL,
 	)
 
 	apiKey := os.Getenv("EASYPOST_API_KEY")
 	client := easypost.New(apiKey)
+	ordertracking.RegisterRoutes(router, db, client, os.Getenv("EASYPOST_WEBHOOK_MODE"))
+	easypostwebhook.RegisterRoutes(router, db, os.Getenv("EASYPOST_WEBHOOK_SECRET"), os.Getenv("EASYPOST_WEBHOOK_MODE"))
 
+	// Payments may use the Sandbox while the catalog stays live.
+	paymentsClient := sqClient
+	if serverConfig.SquarePaymentsSandbox && serverConfig.Env != config.DEV_ENV {
+		if paymentsClient, err = newSquareClient(config.DEV_ENV); err != nil {
+			logrus.WithError(err).Fatal("Failed to configure the Square Sandbox for payments")
+		}
+	}
+	paymentEnvironment := "production"
+	if serverConfig.SquarePaymentsSandbox {
+		paymentEnvironment = "sandbox"
+	}
+	adminrefunds.RegisterRoutes(router, db, paymentsClient, paymentEnvironment,
+		strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_DASHBOARD_REFUNDS")), "true"))
 	squarecustomerhandler.RegisterRoutes(router, db, sqClient)
-	checkouthandler.RegisterRoutes(router, db, sqClient, client)
+	checkouthandler.RegisterRoutes(router, create_checkout.Dependencies{
+		DB:       db,
+		Square:   paymentsClient,
+		EasyPost: client,
+		Stock:    squareService,
+		Sandbox:  serverConfig.SquarePaymentsSandbox,
+	})
 	brevohandler.RegisterRoutes(router, serverConfig.BrevoAPIKey)
 
 	port := serverConfig.Port
@@ -109,6 +142,9 @@ func main() {
 	cleanupContext, stopCleanup := context.WithCancel(context.Background())
 	defer stopCleanup()
 	go bagcleanup.New(repositories.NewBagWriteRepository(db)).Run(cleanupContext)
+	go squareService.Run(cleanupContext)
+	// Catch up on changes missed while the API was not running.
+	squareService.RequestSync()
 
 	logrus.WithFields(logrus.Fields{
 		"env":     serverConfig.Env,
@@ -148,7 +184,7 @@ func squareSettingsForEnv(env config.EnvType) (string, string, error) {
 	case config.DEV_ENV:
 		return "SQUARE_TOKEN", square.Environments.Sandbox, nil
 	case config.PROD_ENV:
-		return "SQUARE_TOKEN", square.Environments.Production, nil
+		return "PROD_SQUARE_TOKEN", square.Environments.Production, nil
 	default:
 		return "", "", fmt.Errorf("ENV must be %q or %q, got %q", config.DEV_ENV, config.PROD_ENV, env)
 	}
@@ -207,11 +243,12 @@ func corsMiddleware(next http.Handler, allowedOrigins []string) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Add("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			w.Header().Set("Access-Control-Expose-Headers", "X-Checkout-Outcome")
 		}
 
 		if r.Method == http.MethodOptions {
 			w.Header().Set("Access-Control-Allow-Headers", strings.Join(
-				append([]string{"Content-Type", "Authorization"}, supertokens.GetAllCORSHeaders()...),
+				append([]string{"Content-Type", "Authorization", bagitemshandler.SessionHeader}, supertokens.GetAllCORSHeaders()...),
 				",",
 			))
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")

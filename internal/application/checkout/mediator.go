@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/EasyPost/easypost-go/v6"
 	"github.com/mehdihadeli/go-mediatr"
 	"github.com/neh333/KaininAPIV2/internal/application/checkout/create_checkout"
 	"github.com/neh333/KaininAPIV2/internal/application/checkout/get_shipping_rates_by_address"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
-	squareclient "github.com/square/square-go-sdk/v5/client"
 )
 
 type Dispatcher interface {
@@ -41,47 +39,11 @@ var (
 	shippingConfig get_shipping_rates_by_address.Config
 )
 
-func RegisterHandler(
-	square *squareclient.Client,
-	userReadRepo *repositories.UserReadRepository,
-	userWriteRepo *repositories.UserWriteRepository,
-	easyPost *easypost.Client,
-	bags *repositories.BagReadRepository,
-	bagItems *repositories.BagItemReadRepository,
-	variations *repositories.ProductVariationReadRepository,
-	bagItemWriter *repositories.BagItemWriteRepository,
-	statuses *repositories.OrderStatusReadRepository,
-	orders *repositories.OrderWriteRepository,
-	orderItems *repositories.OrderItemWriteRepository,
-) error {
-	runtimeConfig.Set(
-		square,
-		userReadRepo,
-		userWriteRepo,
-		easyPost,
-		bags,
-		bagItems,
-		variations,
-		statuses,
-		orders,
-		orderItems,
-		bagItemWriter,
-	)
-	shippingConfig.Set(square, easyPost, bagItems)
+func RegisterHandler(dependencies create_checkout.Dependencies) error {
+	runtimeConfig.Set(dependencies)
+	shippingConfig.Set(dependencies.Square, dependencies.EasyPost, repositories.NewBagItemReadRepository(dependencies.DB))
 	registerOnce.Do(func() {
-		registerErr = registerHandler(
-			&runtimeConfig,
-			&shippingConfig,
-			square,
-			easyPost,
-			bags,
-			bagItems,
-			variations,
-			bagItemWriter,
-			statuses,
-			orders,
-			orderItems,
-		)
+		registerErr = registerHandler(&runtimeConfig, &shippingConfig)
 	})
 	return registerErr
 }
@@ -89,15 +51,6 @@ func RegisterHandler(
 func registerHandler(
 	config *create_checkout.Config,
 	shipping *get_shipping_rates_by_address.Config,
-	square *squareclient.Client,
-	easyPost *easypost.Client,
-	bags *repositories.BagReadRepository,
-	bagItems *repositories.BagItemReadRepository,
-	variations *repositories.ProductVariationReadRepository,
-	bagItemWriter *repositories.BagItemWriteRepository,
-	statuses *repositories.OrderStatusReadRepository,
-	orders *repositories.OrderWriteRepository,
-	orderItems *repositories.OrderItemWriteRepository,
 ) error {
 	if err := mediatr.RegisterRequestHandler[*create_checkout.Command, create_checkout.Result](
 		create_checkout.NewHandler(config),

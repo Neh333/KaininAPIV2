@@ -1,65 +1,64 @@
 package checkout
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 
-	"github.com/EasyPost/easypost-go/v6"
 	"github.com/go-chi/chi/v5"
 	checkoutapp "github.com/neh333/KaininAPIV2/internal/application/checkout"
 	"github.com/neh333/KaininAPIV2/internal/application/checkout/create_checkout"
 	"github.com/neh333/KaininAPIV2/internal/application/checkout/get_shipping_rates_by_address"
 	"github.com/neh333/KaininAPIV2/internal/service/repositories"
+	"github.com/neh333/KaininAPIV2/internal/transport/http/resources"
 	"github.com/sirupsen/logrus"
 	squareclient "github.com/square/square-go-sdk/v5/client"
+	"github.com/supertokens/supertokens-golang/recipe/session"
 	"gorm.io/gorm"
 )
 
 const maxCheckoutRequestBody = 64 << 10
 
 type Controller struct {
-	usersRepo  *repositories.UserReadRepository
 	square     *squareclient.Client
-	easyPost   *easypost.Client
+	sandbox    bool
 	dispatcher checkoutapp.Dispatcher
+	// identify returns the signed-in user's ID, or zero for a guest.
+	identify func(context.Context) (int64, error)
+	bagID    func(context.Context, int64) (int64, error)
+
+	configMu sync.Mutex
+	config   ConfigResponse
 }
 
-func RegisterRoutes(router chi.Router, db *gorm.DB, sqclient *squareclient.Client, epClient *easypost.Client) {
-	userReadRepo := repositories.NewUserReadRepository(db)
-	userWriteRepo := repositories.NewUserWriteRepository(db)
-	bagReadRepo := repositories.NewBagReadRepository(db)
-	bagItemReadRepo := repositories.NewBagItemReadRepository(db)
-	productVariationReadRepo := repositories.NewProductVariationReadRepository(db)
-	bagItemWriteRepo := repositories.NewBagItemWriteRepository(db)
-	orderStatusReadRepo := repositories.NewOrderStatusReadRepository(db)
-	orderWriteRepo := repositories.NewOrderWriteRepository(db)
-	orderItemWriteRepo := repositories.NewOrderItemWriteRepository(db)
-	if err := checkoutapp.RegisterHandler(
-		sqclient,
-		userReadRepo,
-		userWriteRepo,
-		epClient,
-		bagReadRepo,
-		bagItemReadRepo,
-		productVariationReadRepo,
-		bagItemWriteRepo,
-		orderStatusReadRepo,
-		orderWriteRepo,
-		orderItemWriteRepo,
-	); err != nil {
+func RegisterRoutes(router chi.Router, dependencies create_checkout.Dependencies) {
+	if err := checkoutapp.RegisterHandler(dependencies); err != nil {
 		panic(err)
 	}
+	db := dependencies.DB
+	bags := repositories.NewBagReadRepository(db)
 	controller := &Controller{
-		usersRepo:  userReadRepo,
-		square:     sqclient,
-		easyPost:   epClient,
+		square:     dependencies.Square,
+		sandbox:    dependencies.Sandbox,
 		dispatcher: checkoutapp.GoMediatRDispatcher{},
+		identify: func(ctx context.Context) (int64, error) {
+			if session.GetSessionFromRequestContext(ctx) == nil {
+				return 0, nil
+			}
+			return resources.CurrentUserID(ctx, db)
+		},
+		bagID: func(ctx context.Context, userID int64) (int64, error) {
+			bag, err := bags.FindByUserID(ctx, userID)
+			return bag.BagID, err
+		},
 	}
 
+	router.Get("/api/checkout/config", controller.GetConfig)
 	router.Post("/api/checkout", controller.Checkout)
 	router.Get("/api/checkout/cart/user/{userID}", controller.GetUserCart)
 	router.Get("/api/checkout/cart/guest/{guestCartID}", controller.GetGuestCart)
@@ -67,7 +66,72 @@ func RegisterRoutes(router chi.Router, db *gorm.DB, sqclient *squareclient.Clien
 	router.Post("/api/checkout/shippingRates", controller.GetShippingRates)
 }
 
+// signedIn returns the caller's user ID, or writes an error for guests.
+func (h *Controller) signedIn(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	userID, err := h.identify(r.Context())
+	if err != nil {
+		logrus.WithError(err).Warn("Could not identify the shopper")
+		http.Error(w, "Could not load your account", http.StatusInternalServerError)
+		return 0, false
+	}
+	if userID == 0 {
+		http.Error(w, "Sign in to check out", http.StatusUnauthorized)
+		return 0, false
+	}
+	return userID, true
+}
+
+// GetConfig looks up the Square IDs once, from the payment token itself.
+func (h *Controller) GetConfig(w http.ResponseWriter, r *http.Request) {
+	config, err := h.squareConfig(r.Context())
+	if err != nil {
+		logrus.WithError(err).Error("Failed to load the Square payment settings")
+		http.Error(w, "Payments are unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, config)
+}
+
+func (h *Controller) squareConfig(ctx context.Context) (ConfigResponse, error) {
+	h.configMu.Lock()
+	defer h.configMu.Unlock()
+	if h.config.ApplicationID != "" {
+		return h.config, nil
+	}
+	if h.square == nil {
+		return ConfigResponse{}, errors.New("Square client is not configured")
+	}
+
+	token, err := h.square.OAuth.RetrieveTokenStatus(ctx)
+	if err != nil {
+		return ConfigResponse{}, fmt.Errorf("read Square application ID: %w", err)
+	}
+	locations, err := h.square.Locations.List(ctx)
+	if err != nil {
+		return ConfigResponse{}, fmt.Errorf("list Square locations: %w", err)
+	}
+	config := ConfigResponse{Environment: "production"}
+	if h.sandbox {
+		config.Environment = "sandbox"
+	}
+	if token.ClientID != nil {
+		config.ApplicationID = *token.ClientID
+	}
+	for _, location := range locations.Locations {
+		if location.ID != nil && location.Status != nil && *location.Status == "ACTIVE" {
+			config.LocationID = *location.ID
+			break
+		}
+	}
+	if config.ApplicationID == "" || config.LocationID == "" {
+		return ConfigResponse{}, errors.New("Square returned no application ID or active location")
+	}
+	h.config = config
+	return config, nil
+}
+
 func (h *Controller) Checkout(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Checkout-Outcome", "not-charged")
 	request, err := decodeCheckoutRequest(w, r)
 	if err != nil {
 		var maxBytesError *http.MaxBytesError
@@ -78,18 +142,27 @@ func (h *Controller) Checkout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid checkout request", http.StatusBadRequest)
 		return
 	}
+	userID, ok := h.signedIn(w, r)
+	if !ok {
+		return
+	}
 
-	result, err := h.dispatcher.CreateCheckout(r.Context(), checkoutCommand(request))
+	w.Header().Del("X-Checkout-Outcome")
+	result, err := h.dispatcher.CreateCheckout(r.Context(), checkoutCommand(userID, request))
 	if err != nil {
 		var failure *create_checkout.Failure
 		if errors.As(err, &failure) {
-			if failure.StatusCode >= http.StatusInternalServerError {
-				logrus.WithError(failure.Err).Error("Failed to process checkout customer")
+			switch failure.StatusCode {
+			case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusPaymentRequired, http.StatusConflict:
+				w.Header().Set("X-Checkout-Outcome", "not-charged")
+			}
+			if failure.StatusCode >= http.StatusInternalServerError || failure.StatusCode == http.StatusPaymentRequired {
+				logrus.WithError(failure.Err).Error("Checkout failed")
 			}
 			http.Error(w, failure.PublicMessage, failure.StatusCode)
 			return
 		}
-		logrus.WithError(err).Error("Failed to process checkout customer")
+		logrus.WithError(err).Error("Checkout failed")
 		http.Error(w, "Unable to process checkout", http.StatusInternalServerError)
 		return
 	}
@@ -108,31 +181,33 @@ func (h *Controller) Checkout(w http.ResponseWriter, r *http.Request) {
 // returns the decoded checkout request or an error if decoding fails
 func decodeCheckoutRequest(w http.ResponseWriter, r *http.Request) (CheckoutRequest, error) {
 	var request CheckoutRequest
+	err := decodeStrictJSON(w, r, &request)
+	return request, err
+}
+
+func decodeStrictJSON(w http.ResponseWriter, r *http.Request, target any) error {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCheckoutRequestBody))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		return CheckoutRequest{}, fmt.Errorf("decode checkout request: %w", err)
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("decode checkout request: %w", err)
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		if err == nil {
-			return CheckoutRequest{}, errors.New("checkout request contains multiple JSON values")
+			return errors.New("checkout request contains multiple JSON values")
 		}
-		return CheckoutRequest{}, fmt.Errorf("decode trailing checkout request data: %w", err)
+		return fmt.Errorf("decode trailing checkout request data: %w", err)
 	}
-	return request, nil
+	return nil
 }
 
-func checkoutCommand(request CheckoutRequest) *create_checkout.Command {
-	sourceID := strings.TrimSpace(request.SourceID)
-	if sourceID == "" {
-		sourceID = strings.TrimSpace(request.PaymentMethod)
-	}
+func checkoutCommand(userID int64, request CheckoutRequest) *create_checkout.Command {
 	return &create_checkout.Command{
-		IdempotencyKey: request.IdempotencyKey,
-		BagID:          request.Bag.BagID,
-		SourceID:       sourceID,
-		ShipmentID:     request.ShipmentID,
-		RateID:         request.RateID,
+		UserID:              userID,
+		IdempotencyKey:      request.IdempotencyKey,
+		SourceID:            request.SourceID,
+		ShipmentID:          request.ShipmentID,
+		RateID:              request.RateID,
+		ExpectedAmountCents: request.ExpectedAmountCents,
 		Customer: create_checkout.Customer{
 			FirstName:   request.Customer.FirstName,
 			LastName:    request.Customer.LastName,
@@ -141,25 +216,6 @@ func checkoutCommand(request CheckoutRequest) *create_checkout.Command {
 			Address:     request.Customer.Address,
 		},
 	}
-}
-
-func validateCheckoutCustomer(profile *CheckoutCustomer) error {
-	customer := create_checkout.Customer{
-		FirstName:   profile.FirstName,
-		LastName:    profile.LastName,
-		Email:       profile.Email,
-		PhoneNumber: profile.PhoneNumber,
-		Address:     profile.Address,
-	}
-	if err := create_checkout.ValidateCustomer(&customer); err != nil {
-		return err
-	}
-	profile.FirstName = customer.FirstName
-	profile.LastName = customer.LastName
-	profile.Email = customer.Email
-	profile.PhoneNumber = customer.PhoneNumber
-	profile.Address = customer.Address
-	return nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -183,57 +239,56 @@ func (h *Controller) AddCartItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Controller) GetShippingRates(w http.ResponseWriter, r *http.Request) {
-	request, err := decodeShippingRatesRequest(w, r)
-	if err != nil {
+	var request ShippingRatesRequest
+	if err := decodeStrictJSON(w, r, &request); err != nil {
 		http.Error(w, "Invalid checkout address", http.StatusBadRequest)
 		return
 	}
 	if err := validateCheckoutAddress(&request.Address); err != nil {
-		http.Error(w, "Invalid checkout address", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	request.RecipientName = strings.TrimSpace(request.RecipientName)
+	if !get_shipping_rates_by_address.ValidRecipientName(request.RecipientName) {
+		http.Error(w, "A recipient name of at most 100 characters is required", http.StatusBadRequest)
+		return
+	}
+	userID, ok := h.signedIn(w, r)
+	if !ok {
+		return
+	}
+	bagID, err := h.bagID(r.Context(), userID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		http.Error(w, "Your bag is empty", http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		logrus.WithError(err).Error("Failed to load the bag for shipping rates")
+		http.Error(w, "Unable to load your bag", http.StatusInternalServerError)
+		return
+	}
+
 	result, err := h.dispatcher.GetShippingRates(r.Context(), &get_shipping_rates_by_address.Query{
-		BagID:   request.BagID,
-		Address: request.Address,
+		BagID:           bagID,
+		Address:         request.Address,
+		RecipientName:   request.RecipientName,
+		AllowUnverified: request.AllowUnverified,
 	})
 	if err != nil {
+		if errors.Is(err, get_shipping_rates_by_address.ErrAddressUnverified) {
+			http.Error(w, "We could not verify this address. Check it or confirm it is correct.", http.StatusUnprocessableEntity)
+			return
+		}
+		if errors.Is(err, get_shipping_rates_by_address.ErrShippingNotConfigured) {
+			logrus.Error("Shipping service is not configured")
+			http.Error(w, "Shipping is not configured. Please contact the store.", http.StatusServiceUnavailable)
+			return
+		}
 		logrus.WithError(err).Error("Failed to get checkout shipping rates")
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "Shipping rates are unavailable. Check the address and try again.", http.StatusBadGateway)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
-}
-
-func decodeCheckoutAddress(w http.ResponseWriter, r *http.Request) (CheckoutAddress, error) {
-	var address CheckoutAddress
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCheckoutRequestBody))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&address); err != nil {
-		return CheckoutAddress{}, fmt.Errorf("decode checkout address: %w", err)
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return CheckoutAddress{}, errors.New("checkout address contains multiple JSON values")
-		}
-		return CheckoutAddress{}, fmt.Errorf("decode trailing checkout address data: %w", err)
-	}
-	return address, nil
-}
-
-func decodeShippingRatesRequest(w http.ResponseWriter, r *http.Request) (ShippingRatesRequest, error) {
-	var request ShippingRatesRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCheckoutRequestBody))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		return ShippingRatesRequest{}, fmt.Errorf("decode shipping rates request: %w", err)
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return ShippingRatesRequest{}, errors.New("shipping rates request contains multiple JSON values")
-		}
-		return ShippingRatesRequest{}, fmt.Errorf("decode trailing shipping rates request data: %w", err)
-	}
-	return request, nil
 }
 
 func validateCheckoutAddress(address *CheckoutAddress) error {

@@ -5,13 +5,12 @@ import commonDTOs "github.com/neh333/KaininAPIV2/internal/common/DTOs"
 // This file contains DTOS (essintally), commands, and queries no CQRS please
 
 type CheckoutRequest struct {
-	Bag            CheckoutBag      `json:"bag"`
-	PaymentMethod  string           `json:"paymentMethod"`
-	IdempotencyKey string           `json:"idempotencyKey"`
-	Customer       CheckoutCustomer `json:"customer"`
-	SourceID       string           `json:"sourceId"`
-	ShipmentID     string           `json:"shipmentId"`
-	RateID         string           `json:"rateId"`
+	IdempotencyKey      string           `json:"idempotencyKey"`
+	SourceID            string           `json:"sourceId"`
+	ShipmentID          string           `json:"shipmentId"`
+	RateID              string           `json:"rateId"`
+	ExpectedAmountCents int64            `json:"expectedAmountCents"`
+	Customer            CheckoutCustomer `json:"customer"`
 }
 
 type CheckoutCustomer struct {
@@ -24,14 +23,10 @@ type CheckoutCustomer struct {
 
 type CheckoutAddress = commonDTOs.Address
 
-type CheckOutShippingRequest struct {
-	Address CheckoutAddress `json:"address"`
-	Bag     CheckoutBag     `json:"bag"`
-}
-
 type ShippingRatesRequest struct {
-	BagID   int64           `json:"bagId"`
-	Address CheckoutAddress `json:"address"`
+	Address         CheckoutAddress `json:"address"`
+	RecipientName   string          `json:"recipientName"`
+	AllowUnverified bool            `json:"allowUnverified"`
 }
 
 type CheckoutResponse struct {
@@ -45,22 +40,9 @@ type CheckoutResponse struct {
 	OrderCreated            bool   `json:"orderCreated"`
 }
 
-type CheckoutBag struct {
-	BagID    int64             `json:"bagId"`
-	BagItems []CheckoutBagItem `json:"bagItems"`
-}
-
-type CheckoutBagItem struct {
-	BagID            int64 `json:"bagId"`
-	ProductVariantID int64 `json:"productVariantId"`
-	Quantity         int64 `json:"quantity"`
-}
-
-type GetUserBagResponse struct {
-	BagID    int64             `json:"bagId"`
-	BagItems []CheckoutBagItem `json:"bagItems"`
-}
-
-type GetUserBagQueryParams struct {
-	UserID string `json:"userId"`
+// ConfigResponse holds the public values the Square Web Payments SDK needs.
+type ConfigResponse struct {
+	ApplicationID string `json:"applicationId"`
+	LocationID    string `json:"locationId"`
+	Environment   string `json:"environment"`
 }

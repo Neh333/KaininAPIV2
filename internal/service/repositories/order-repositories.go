@@ -35,7 +35,7 @@ func (r *OrderReadRepository) FindByCustomerIDAndStatusID(
 
 func (r *OrderReadRepository) GetByEasyPostShipmentID(
 	ctx context.Context,
-	easyPostShipmentID int64,
+	easyPostShipmentID string,
 ) (model.Order, error) {
 	var order model.Order
 	err := r.db.WithContext(ctx).

@@ -71,6 +71,9 @@ func (h *Handler) Handle(ctx context.Context, query *Query) (Result, error) {
 	if query.BagID <= 0 {
 		return Result{}, errors.New("bag ID is required")
 	}
+	if !strings.EqualFold(strings.TrimSpace(query.Address.Country), "US") {
+		return Result{}, errors.New("shipping is only available in the United States")
+	}
 	recipientName := strings.TrimSpace(query.RecipientName)
 	if !ValidRecipientName(recipientName) {
 		return Result{}, errors.New("recipient name is required")

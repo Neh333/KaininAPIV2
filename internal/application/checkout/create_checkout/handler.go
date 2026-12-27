@@ -30,10 +30,11 @@ type Stock interface {
 }
 
 type Dependencies struct {
-	DB       *gorm.DB
-	Square   *squareclient.Client // the environment that takes payments
-	EasyPost *easypost.Client
-	Stock    Stock
+	DB                   *gorm.DB
+	Square               *squareclient.Client // the environment that takes payments
+	EasyPost             *easypost.Client
+	Stock                Stock
+	ExperimentalAttempts bool
 	// Sandbox payments must not touch live Square customer links.
 	Sandbox bool
 }
@@ -103,6 +104,14 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) 
 	}
 
 	db := deps.DB.WithContext(ctx)
+	if deps.ExperimentalAttempts {
+		if err := checkAttempts(ctx, deps.DB, command.UserID, key); err != nil {
+			if errors.Is(err, errExistingAttempt) {
+				return Result{}, &Failure{StatusCode: http.StatusConflict, PublicMessage: "A checkout may already have been submitted. Don't pay again; contact us.", Err: err, MayHaveCharged: true}
+			}
+			return Result{}, fail(http.StatusServiceUnavailable, "Unable to check previous checkout attempts", err)
+		}
+	}
 	var user model.User
 	if err := db.Where("UserID = ?", command.UserID).Take(&user).Error; err != nil {
 		return Result{}, fail(http.StatusInternalServerError, "Unable to load your account", err)
@@ -130,6 +139,13 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) 
 	}
 	if rate == nil || rate.ShipmentID != shipmentID {
 		return Result{}, fail(http.StatusBadRequest, "The selected shipping rate does not belong to this shipment", nil)
+	}
+	shipment, err := deps.EasyPost.GetShipmentWithContext(ctx, shipmentID)
+	if err != nil {
+		return Result{}, fail(http.StatusBadGateway, "Unable to verify the shipping destination", err)
+	}
+	if err := validateShipmentDestination(shipment, shipmentID); err != nil {
+		return Result{}, err
 	}
 	shippingCents, err := parseShippingCents(rate.Rate)
 	if err != nil {
@@ -179,7 +195,23 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) 
 		SquareCustomerProfileID: customerID,
 		EasyPostShipmentID:      shipmentID,
 	}
-	if err := createOrder(db, &order, lines); err != nil {
+	var attempt *paymentAttempt
+	if deps.ExperimentalAttempts {
+		environment := "production"
+		if deps.Sandbox {
+			environment = "sandbox"
+		}
+		now := time.Now().UTC()
+		attempt = &paymentAttempt{CustomerID: user.UserID, IdempotencyKey: key, Environment: environment, Status: "IN_FLIGHT", CreatedAt: now, UpdatedAt: now}
+	}
+	if err := createOrder(db, &order, lines, attempt); err != nil {
+		if attempt != nil {
+			if checkErr := checkAttempts(ctx, deps.DB, command.UserID, key); errors.Is(checkErr, errExistingAttempt) {
+				return Result{}, &Failure{StatusCode: http.StatusConflict, PublicMessage: "A checkout may already have been submitted. Don't pay again; contact us.", Err: checkErr, MayHaveCharged: true}
+			} else if checkErr != nil {
+				return Result{}, fail(http.StatusServiceUnavailable, "Unable to check previous checkout attempts", checkErr)
+			}
+		}
 		return Result{}, fail(http.StatusInternalServerError, "Unable to start your order. You were not charged.", err)
 	}
 
@@ -198,7 +230,40 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) 
 		Autocomplete:      square.Bool(true),
 	})
 	if err != nil {
+		if attempt != nil {
+			var failure *Failure
+			errors.As(err, &failure)
+			paymentID := ""
+			terminal := false
+			if failure != nil {
+				paymentID = failure.PaymentID
+				terminal = failure.StatusCode == http.StatusPaymentRequired
+			}
+			recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			recordErr := recordAttemptFailure(recordCtx, deps.DB, *attempt, paymentID, terminal)
+			cancel()
+			if recordErr != nil {
+				return Result{}, &Failure{StatusCode: http.StatusBadGateway, PublicMessage: fmt.Sprintf("We couldn't confirm order %d. Don't pay again; contact us.", order.OrderID), Err: recordErr, MayHaveCharged: true}
+			}
+		}
 		return Result{}, err
+	}
+
+	if attempt != nil {
+		recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		err := completeAttempt(recordCtx, deps.DB, order, *attempt, paymentID, paid.OrderStatusID, bag.BagID, lines)
+		cancel()
+		if err != nil {
+			logrus.WithError(err).WithFields(logrus.Fields{"order_id": order.OrderID, "payment_id": paymentID}).
+				Error("Payment succeeded but its checkout attempt was not completed")
+			recoveryCtx, recoveryCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			if recordErr := recordAttemptFailure(recoveryCtx, deps.DB, *attempt, paymentID, false); recordErr != nil {
+				logrus.WithError(recordErr).WithField("order_id", order.OrderID).Error("Failed to record payment for recovery")
+			}
+			recoveryCancel()
+			return Result{}, &Failure{StatusCode: http.StatusBadGateway, PublicMessage: fmt.Sprintf("Your payment was received, but we couldn't confirm order %d. Don't pay again; contact us.", order.OrderID), Err: err, MayHaveCharged: true}
+		}
+		return Result{SquareCustomerProfileID: customerID, PaymentID: paymentID, OrderID: order.OrderID, AmountCents: amountCents, Currency: "USD", OrderCreated: true}, nil
 	}
 
 	update := db.Model(&order).Updates(map[string]any{"OrderStatusID": paid.OrderStatusID, "SquareID": paymentID})
@@ -225,6 +290,16 @@ func (h *Handler) Handle(ctx context.Context, command *Command) (Result, error) 
 		logrus.WithError(err).WithField("order_id", order.OrderID).Error("Failed to empty the bag")
 	}
 	return result, nil
+}
+
+func validateShipmentDestination(shipment *easypost.Shipment, shipmentID string) error {
+	if shipment == nil || shipment.ID != shipmentID || shipment.ToAddress == nil || strings.TrimSpace(shipment.ToAddress.Country) == "" {
+		return fail(http.StatusBadGateway, "Unable to verify the shipping destination", nil)
+	}
+	if !strings.EqualFold(strings.TrimSpace(shipment.ToAddress.Country), "US") {
+		return fail(http.StatusBadRequest, "Shipping is only available in the United States", nil)
+	}
+	return nil
 }
 
 func loadCart(ctx context.Context, deps Dependencies, userID int64) (model.Bag, []cartLine, int64, error) {
@@ -290,7 +365,7 @@ func ensureCustomer(ctx context.Context, deps Dependencies, user model.User, pro
 	return *customer.GetID(), nil
 }
 
-func createOrder(db *gorm.DB, order *model.Order, lines []cartLine) error {
+func createOrder(db *gorm.DB, order *model.Order, lines []cartLine, attempt *paymentAttempt) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(order).Error; err != nil {
 			return fmt.Errorf("create order: %w", err)
@@ -304,6 +379,12 @@ func createOrder(db *gorm.DB, order *model.Order, lines []cartLine) error {
 				ProductVariantID: &variantID,
 			}).Error; err != nil {
 				return fmt.Errorf("create order item: %w", err)
+			}
+			if attempt != nil {
+				attempt.OrderID = order.OrderID
+				if err := tx.Create(attempt).Error; err != nil {
+					return fmt.Errorf("create checkout payment attempt: %w", err)
+				}
 			}
 		}
 		return nil
@@ -330,11 +411,19 @@ func takePayment(ctx context.Context, deps Dependencies, db *gorm.DB, orderID in
 		}
 	}
 	if payment != nil && payment.Status != nil && (*payment.Status == "FAILED" || *payment.Status == "CANCELED") {
-		return "", fail(http.StatusPaymentRequired, declined, nil)
+		failure := fail(http.StatusPaymentRequired, declined, nil)
+		if payment.GetID() != nil {
+			failure.PaymentID = *payment.GetID()
+		}
+		return "", failure
 	}
 	if payment == nil || payment.GetID() == nil || *payment.GetID() == "" || payment.Status == nil || *payment.Status != "COMPLETED" {
-		return "", fail(http.StatusBadGateway, fmt.Sprintf(
+		failure := fail(http.StatusBadGateway, fmt.Sprintf(
 			"We couldn't confirm your payment. Don't pay again; contact us about order %d.", orderID), nil)
+		if payment != nil && payment.GetID() != nil {
+			failure.PaymentID = *payment.GetID()
+		}
+		return "", failure
 	}
 	return *payment.GetID(), nil
 }
@@ -374,10 +463,8 @@ func ValidateCustomer(customer *Customer) error {
 	if customer.Address.AddressLine1 == "" || customer.Address.City == "" || customer.Address.ZipCode == "" {
 		return errors.New("street address, city, and postal code are required")
 	}
-	if len(customer.Address.Country) != 2 ||
-		customer.Address.Country[0] < 'A' || customer.Address.Country[0] > 'Z' ||
-		customer.Address.Country[1] < 'A' || customer.Address.Country[1] > 'Z' {
-		return errors.New("country must be a two-letter ISO country code")
+	if customer.Address.Country != "US" {
+		return errors.New("shipping is only available in the United States")
 	}
 	return nil
 }

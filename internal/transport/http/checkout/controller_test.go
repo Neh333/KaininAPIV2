@@ -54,6 +54,19 @@ func TestCheckoutMarksOnlyDefinitiveRejections(t *testing.T) {
 	}
 }
 
+func TestCheckoutDoesNotMarkPreviousAttemptAsNotCharged(t *testing.T) {
+	dispatcher := &shippingDispatcher{checkoutErr: &create_checkout.Failure{
+		StatusCode: http.StatusConflict, PublicMessage: "Review previous payment",
+		Err: errors.New("existing attempt"), MayHaveCharged: true,
+	}}
+	controller := &Controller{dispatcher: dispatcher, identify: func(context.Context) (int64, error) { return 1, nil }}
+	response := httptest.NewRecorder()
+	controller.Checkout(response, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`)))
+	if response.Code != http.StatusConflict || response.Header().Get("X-Checkout-Outcome") != "" {
+		t.Fatalf("status=%d outcome=%q", response.Code, response.Header().Get("X-Checkout-Outcome"))
+	}
+}
+
 func TestShippingUnverifiedAddressConfirmation(t *testing.T) {
 	dispatcher := &shippingDispatcher{err: get_shipping_rates_by_address.ErrAddressUnverified}
 	controller := &Controller{
@@ -76,6 +89,16 @@ func TestShippingRejectsMissingRecipient(t *testing.T) {
 	controller.GetShippingRates(response, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("got status %d, want 400", response.Code)
+	}
+}
+
+func TestShippingRatesRejectNonUSDestination(t *testing.T) {
+	controller := &Controller{}
+	body := `{"address":{"addressLine1":"1 Example","city":"Toronto","zipCode":"M5V 2T6","country":"CA"},"recipientName":"Jane Doe"}`
+	response := httptest.NewRecorder()
+	controller.GetShippingRates(response, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "United States") {
+		t.Fatalf("status = %d, body = %q", response.Code, response.Body.String())
 	}
 }
 

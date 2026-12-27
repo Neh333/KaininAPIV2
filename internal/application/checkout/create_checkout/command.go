@@ -35,9 +35,11 @@ type Result struct {
 }
 
 type Failure struct {
-	StatusCode    int
-	PublicMessage string
-	Err           error
+	StatusCode     int
+	PublicMessage  string
+	Err            error
+	MayHaveCharged bool
+	PaymentID      string
 }
 
 func (e *Failure) Error() string {

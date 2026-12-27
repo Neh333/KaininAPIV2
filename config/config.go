@@ -58,6 +58,8 @@ type ConfigSchema struct {
 	StripeEndpointSecret string
 	// Square
 	SquareToken string
+	// SquarePaymentsToken is used when Sandbox payments are separate from the catalog.
+	SquarePaymentsToken string
 	// SquarePaymentsSandbox takes test payments while the catalog stays live.
 	SquarePaymentsSandbox        bool
 	SquareWebhookSignatureKey    string
@@ -80,6 +82,17 @@ func LoadConfig() (ConfigSchema, error) {
 	if err != nil {
 		logrus.WithError(err).Error("Can't load config from .env. Problem with .env, or the server is in production environment.")
 	}
+	config, err := configFromEnvironment()
+	if err != nil {
+		return ConfigSchema{}, err
+	}
+
+	// All config variables in the app can be accessed by config.CONFIG anywhere in the app.
+	CONFIG = config
+	return config, nil
+}
+
+func configFromEnvironment() (ConfigSchema, error) {
 	envType := EnvType(strings.ToUpper(os.Getenv("ENV")))
 	squareTokenName, webhookPrefix := "SQUARE_TOKEN", "TEST_"
 	switch envType {
@@ -94,14 +107,19 @@ func LoadConfig() (ConfigSchema, error) {
 	if paymentsEnv != "" && paymentsEnv != "sandbox" && paymentsEnv != "production" {
 		return ConfigSchema{}, fmt.Errorf("SQUARE_PAYMENTS_ENV must be sandbox or production, got %q", paymentsEnv)
 	}
+	paymentsSandbox := envType == DEV_ENV || paymentsEnv == "sandbox"
+	paymentToken := ""
+	if envType == PROD_ENV && paymentsSandbox {
+		paymentToken = environmentValue("SQUARE_PAYMENTS_TOKEN", "SQUARE_TOKEN")
+	}
 
 	config := ConfigSchema{
 		Env:  envType,
 		Port: os.Getenv("PORT"),
 		// Not VERSION: the Square SDK sends that as its Square-Version header.
 		Version:                  os.Getenv("API_VERSION"),
-		DevBaseURL:               os.Getenv("DEV_BASE_URL"),
-		ProdBaseURL:              os.Getenv("PROD_BASE_URL"),
+		DevBaseURL:               environmentValue("BASE_URL", "DEV_BASE_URL"),
+		ProdBaseURL:              environmentValue("BASE_URL", "PROD_BASE_URL"),
 		SupertokensConnectionURI: os.Getenv("SUPERTOKENS_CONNECTION_URI"),
 		SupertokensAPIKey:        os.Getenv("SUPERTOKENS_API_KEY"),
 		SupertokensAppName:       os.Getenv("SUPERTOKENS_APP_NAME"),
@@ -116,10 +134,11 @@ func LoadConfig() (ConfigSchema, error) {
 		JwtRefreshTokenSecret: os.Getenv("JWT_REFRESH_TOKEN_SECRET"),
 		TokenExpiration:       os.Getenv("TOKEN_EXPIRATION"),
 
-		SquareToken:                  os.Getenv(squareTokenName),
-		SquarePaymentsSandbox:        envType == DEV_ENV || paymentsEnv == "sandbox",
-		SquareWebhookSignatureKey:    os.Getenv(webhookPrefix + "SQUARE_WEBHOOK_SIGNATURE_KEY"),
-		SquareWebhookNotificationURL: os.Getenv(webhookPrefix + "SQUARE_WEBHOOK_NOTIFICATION_URL"),
+		SquareToken:                  environmentValue("SQUARE_CATALOG_TOKEN", squareTokenName),
+		SquarePaymentsToken:          paymentToken,
+		SquarePaymentsSandbox:        paymentsSandbox,
+		SquareWebhookSignatureKey:    environmentValue("SQUARE_WEBHOOK_SIGNATURE_KEY", webhookPrefix+"SQUARE_WEBHOOK_SIGNATURE_KEY"),
+		SquareWebhookNotificationURL: environmentValue("SQUARE_WEBHOOK_NOTIFICATION_URL", webhookPrefix+"SQUARE_WEBHOOK_NOTIFICATION_URL"),
 		BrevoAPIKey:                  os.Getenv("BREVO_API_KEY"),
 
 		SentryDsn: os.Getenv("SENTRY_DSN"),
@@ -127,8 +146,12 @@ func LoadConfig() (ConfigSchema, error) {
 		GcpCredentialsToken: os.Getenv("GCP_CREDENTIALS_TOKEN"),
 	}
 
-	// All config variables in the app can be accessed by config.CONFIG anywhere in the app.
-	CONFIG = config
-
 	return config, nil
+}
+
+func environmentValue(name, legacyName string) string {
+	if value, present := os.LookupEnv(name); present {
+		return value
+	}
+	return os.Getenv(legacyName)
 }

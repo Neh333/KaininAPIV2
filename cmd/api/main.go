@@ -68,7 +68,7 @@ func main() {
 
 	sqClient, err := newSquareClient(serverConfig.Env, serverConfig.SquareToken)
 	if err != nil {
-		logrus.WithError(err).Fatal("Failed to configure Square client")
+		logrus.WithError(err).Fatal("Failed to configure Square catalog client; check SQUARE_CATALOG_TOKEN")
 	}
 
 	router := chi.NewRouter()
@@ -102,8 +102,8 @@ func main() {
 	// Payments may use the Sandbox while the catalog stays live.
 	paymentsClient := sqClient
 	if serverConfig.SquarePaymentsSandbox && serverConfig.Env != config.DEV_ENV {
-		if paymentsClient, err = newSquareClient(config.DEV_ENV); err != nil {
-			logrus.WithError(err).Fatal("Failed to configure the Square Sandbox for payments")
+		if paymentsClient, err = newSquareClient(config.DEV_ENV, serverConfig.SquarePaymentsToken); err != nil {
+			logrus.WithError(err).Fatal("Failed to configure Square Sandbox payments; check SQUARE_PAYMENTS_TOKEN")
 		}
 	}
 	paymentEnvironment := "production"
@@ -114,11 +114,12 @@ func main() {
 		strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_DASHBOARD_REFUNDS")), "true"))
 	squarecustomerhandler.RegisterRoutes(router, db, sqClient)
 	checkouthandler.RegisterRoutes(router, create_checkout.Dependencies{
-		DB:       db,
-		Square:   paymentsClient,
-		EasyPost: client,
-		Stock:    squareService,
-		Sandbox:  serverConfig.SquarePaymentsSandbox,
+		DB:                   db,
+		Square:               paymentsClient,
+		EasyPost:             client,
+		Stock:                squareService,
+		Sandbox:              serverConfig.SquarePaymentsSandbox,
+		ExperimentalAttempts: strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_EXPERIMENTAL_CHECKOUT_ATTEMPTS")), "true"),
 	})
 	brevohandler.RegisterRoutes(router, serverConfig.BrevoAPIKey)
 
@@ -156,21 +157,15 @@ func main() {
 	}
 }
 
-func newSquareClient(env config.EnvType, configuredTokens ...string) (*squareclient.Client, error) {
-	tokenName, baseURL, err := squareSettingsForEnv(env)
+func newSquareClient(env config.EnvType, configuredToken string) (*squareclient.Client, error) {
+	baseURL, err := squareSettingsForEnv(env)
 	if err != nil {
 		return nil, err
 	}
 
-	token := ""
-	if len(configuredTokens) > 0 {
-		token = strings.TrimSpace(configuredTokens[0])
-	}
+	token := strings.TrimSpace(configuredToken)
 	if token == "" {
-		token = strings.TrimSpace(os.Getenv(tokenName))
-	}
-	if token == "" {
-		return nil, fmt.Errorf("%s is not set or is empty", tokenName)
+		return nil, errors.New("Square access token is not set or is empty")
 	}
 
 	return squareclient.NewClient(
@@ -179,14 +174,14 @@ func newSquareClient(env config.EnvType, configuredTokens ...string) (*squarecli
 	), nil
 }
 
-func squareSettingsForEnv(env config.EnvType) (string, string, error) {
+func squareSettingsForEnv(env config.EnvType) (string, error) {
 	switch env {
 	case config.DEV_ENV:
-		return "SQUARE_TOKEN", square.Environments.Sandbox, nil
+		return square.Environments.Sandbox, nil
 	case config.PROD_ENV:
-		return "PROD_SQUARE_TOKEN", square.Environments.Production, nil
+		return square.Environments.Production, nil
 	default:
-		return "", "", fmt.Errorf("ENV must be %q or %q, got %q", config.DEV_ENV, config.PROD_ENV, env)
+		return "", fmt.Errorf("ENV must be %q or %q, got %q", config.DEV_ENV, config.PROD_ENV, env)
 	}
 }
 

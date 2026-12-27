@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/EasyPost/easypost-go/v6"
@@ -26,6 +27,17 @@ func TestShippingRequiresEasyPostKey(t *testing.T) {
 	_, err := NewHandler(config).Handle(context.Background(), &Query{BagID: 1})
 	if !errors.Is(err, ErrShippingNotConfigured) {
 		t.Fatalf("error = %v, want shipping not configured", err)
+	}
+}
+
+func TestShippingHandlerRejectsNonUSBeforeContactingProvider(t *testing.T) {
+	config := &Config{}
+	config.Set(nil, easypost.New("test-key"), testBagItems{})
+	_, err := NewHandler(config).Handle(context.Background(), &Query{
+		BagID: 1, RecipientName: "Jane Doe", Address: DTOs.Address{Country: "CA"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "United States") {
+		t.Fatalf("expected US-only error, got %v", err)
 	}
 }
 

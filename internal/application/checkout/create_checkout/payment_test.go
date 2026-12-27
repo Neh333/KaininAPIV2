@@ -8,12 +8,63 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/EasyPost/easypost-go/v6"
+	"github.com/neh333/KaininAPIV2/internal/common/DTOs"
 	square "github.com/square/square-go-sdk/v5"
 	squareclient "github.com/square/square-go-sdk/v5/client"
 	"github.com/square/square-go-sdk/v5/option"
 	"gorm.io/driver/sqlserver"
 	"gorm.io/gorm"
 )
+
+func TestCheckoutRequiresUSCustomerAddress(t *testing.T) {
+	for _, tt := range []struct {
+		country string
+		valid   bool
+	}{
+		{" US ", true},
+		{"us", true},
+		{"CA", false},
+		{"", false},
+	} {
+		customer := Customer{
+			FirstName: "Jane", LastName: "Doe", Email: "jane@example.test",
+			Address: DTOs.Address{AddressLine1: "1 Main St", City: "Example", ZipCode: "12345", Country: tt.country},
+		}
+		err := ValidateCustomer(&customer)
+		if (err == nil) != tt.valid || (tt.valid && customer.Address.Country != "US") {
+			t.Errorf("country %q: address=%+v error=%v", tt.country, customer.Address, err)
+		}
+	}
+}
+
+func TestCheckoutChecksActualShipmentDestination(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		shipment *easypost.Shipment
+		status   int
+	}{
+		{"US shipment", &easypost.Shipment{ID: "shp_1", ToAddress: &easypost.Address{Country: "us"}}, 0},
+		{"Canadian shipment", &easypost.Shipment{ID: "shp_1", ToAddress: &easypost.Address{Country: "CA"}}, http.StatusBadRequest},
+		{"missing country", &easypost.Shipment{ID: "shp_1", ToAddress: &easypost.Address{}}, http.StatusBadGateway},
+		{"wrong shipment", &easypost.Shipment{ID: "shp_2", ToAddress: &easypost.Address{Country: "US"}}, http.StatusBadGateway},
+		{"missing shipment", nil, http.StatusBadGateway},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateShipmentDestination(tt.shipment, "shp_1")
+			if tt.status == 0 {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			var failure *Failure
+			if !errors.As(err, &failure) || failure.StatusCode != tt.status {
+				t.Fatalf("got %v, want status %d", err, tt.status)
+			}
+		})
+	}
+}
 
 func TestPaymentOutcomeRequiresReviewUnlessTerminal(t *testing.T) {
 	tests := []struct {

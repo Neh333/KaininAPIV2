@@ -8,25 +8,25 @@ Server. It does not use the former PostgreSQL/sqlx server or migration runner.
 Requirements:
 
 - Go 1.26.10
-- Azure credentials with permission to read the
-  `KaininStoreUSDBConnString` secret from the `kaininkv` Key Vault
+- A SQL Server connection string in `MONSTER_DB_CONNECTION_STRING`
 - A running SuperTokens Core instance
 
-Load Azure credentials locally (for example, with `az login`), set the
-environment variables below, then run:
+Set the environment variables below, then run:
 
 ```bash
 go run ./cmd/api
 ```
 
-The API reads its SQL Server connection string from Azure Key Vault. It opens
-one GORM connection pool at startup and closes the pool when the process exits.
-There is no PostgreSQL connection configuration or migration command in this
-project.
+The API opens one GORM SQL Server connection pool at startup and closes it
+when the process exits. There is no migration command in this project.
 
 ## Configuration
 
-`cmd/api` loads `.env` if present and also reads process environment variables.
+`cmd/api` loads `.env` by default and also reads process environment variables.
+To use the locally created `.env.prod` instead, fill its empty values and run
+`go run ./cmd/api -envfilename=.env.prod`. Process environment variables take
+precedence over values in the selected file. Both files are ignored by Git.
+
 Set the following values as needed:
 
 - `ENV`, `PORT`, `API_VERSION`, `ALLOWED_ORIGINS`
@@ -36,15 +36,20 @@ Set the following values as needed:
 - Optional SuperTokens settings: `SUPERTOKENS_API_KEY`,
   `SUPERTOKENS_API_BASE_PATH`, `SUPERTOKENS_WEBSITE_BASE_PATH`
 - `ENV` must be `DEV` (Square Sandbox) or `PROD` (Square Production)
-- Square access token: `SQUARE_TOKEN` for `DEV`, `PROD_SQUARE_TOKEN` for `PROD`
-- Optional Square webhook settings: `SQUARE_WEBHOOK_SIGNATURE_KEY` and
-  `SQUARE_WEBHOOK_NOTIFICATION_URL`, prefixed with `TEST_` for `DEV` or `PROD_`
-  for `PROD`
+- `MONSTER_DB_CONNECTION_STRING` for SQL Server
+- `SQUARE_CATALOG_TOKEN` for the Square environment selected by `ENV`
+- Optional `SQUARE_WEBHOOK_SIGNATURE_KEY` and `SQUARE_WEBHOOK_NOTIFICATION_URL`
+- To use Sandbox payments with a production catalog, set
+  `SQUARE_PAYMENTS_ENV=sandbox` and provide `SQUARE_PAYMENTS_TOKEN` separately
 - Optional `BREVO_API_KEY` for newsletter subscription routes
 
+For compatibility, the previous `SQUARE_TOKEN`/`PROD_SQUARE_TOKEN` and
+`TEST_`/`PROD_` webhook names are used when the corresponding neutral name is
+absent. In the mixed catalog/payment setup, the old `SQUARE_TOKEN` remains the
+Sandbox payment-token fallback. An explicitly empty neutral variable does not
+fall back to a legacy name.
+
 Google, Apple, and GitHub sign-in providers are configured in SuperTokens Core.
-The API's SQL Server connection string is retrieved from Azure Key Vault rather
-than assembled from `DB_HOST`/`DB_USER` environment variables.
 RabbitMQ helper code remains in the repository, but `cmd/api` does not currently
 start queue consumers or connect to RabbitMQ.
 
@@ -115,8 +120,8 @@ saved tracking updates from the order pages when an EasyPost shipment ID is
 associated with the order. The API does not associate manually purchased labels
 with orders automatically, or update Square fulfillment.
 
-Saved updates require `migrations/003_tracking_events.sql`, which must first be
-tested in an isolated SQL Server database and applied separately; the API does
+Saved updates require `migrations/001_store_operations.sql`, which must first be
+tested in an isolated SQL Server database and applied manually; the API does
 not apply migrations. Configure `EASYPOST_WEBHOOK_SECRET` with the EasyPost
 webhook signing secret and `EASYPOST_WEBHOOK_MODE` as `test` or `production`.
 In the matching EasyPost account and mode, configure a webhook pointing to
@@ -135,19 +140,35 @@ discourages another attempt after an ambiguous response, but this is not a
 server-side idempotency or inventory reservation system and cannot prevent
 retries from another device. Do not use checkout for real sales yet.
 
+An experimental, opt-in checkout-attempt ledger requires
+`migrations/001_store_operations.sql` and
+`ENABLE_EXPERIMENTAL_CHECKOUT_ATTEMPTS=true`. It records the Square idempotency
+key and environment before charging and blocks another checkout for the same
+customer while an attempt is unresolved. A reused key is also blocked.
+Declined attempts are released; successful payments complete the order and
+attempt together. An interrupted or uncertain attempt remains blocked and
+must be reviewed manually in Square; there is not yet a dashboard action to
+resolve or release it. The ledger does not cover attempts made before enabling
+it, automatically reconcile payments, reserve inventory, or prevent external
+POS inventory conflicts. Test its migration and concurrent, interrupted, and
+recovery flows against isolated SQL Server and Square Sandbox before enabling
+it. This does not make checkout suitable for real sales.
+
 Refund requests require the SQL Server migration
-`migrations/001_refund_requests.sql`. Back up and verify the target database
-before applying it; the API does not apply migrations automatically. Customers
-may request a full or partial amount from their account. Administrators can
-review and close requests in the order overview. Dashboard refunds require
-`migrations/002_refund_operations.sql` and are disabled unless
-`ENABLE_DASHBOARD_REFUNDS=true` is explicitly set. Test both migrations and
+`migrations/001_store_operations.sql`, which also creates the refund operation,
+tracking event, and checkout attempt tables. Back up and verify the target
+database before applying it; the API does not apply migrations automatically.
+Customers may request a full or partial amount from their account. Administrators can
+review and close requests in the order overview. Dashboard refunds are disabled
+unless `ENABLE_DASHBOARD_REFUNDS=true` is explicitly set. Test the migration and
 the refund flow in isolated SQL Server and Square Sandbox environments before
 enabling this. Submitting or closing a request alone does not issue a refund.
 An unconfirmed refund must be reconciled in Square; never create a second
 refund for the same unresolved operation. Unknown operations older than 12
 hours cannot be retried automatically.
 
+Shipping is limited to United States destinations. Checkout verifies the
+customer address and the selected EasyPost shipment's destination country.
 Shipping quotes require the recipient's name and use EasyPost delivery verification. An unverified address
 returns HTTP 422; the shopper may confirm it and retry with
 `allowUnverified: true`. Verification service failures do not allow bypass.
@@ -156,8 +177,9 @@ Configure `EASYPOST_API_KEY` on the API. For optional address suggestions, set
 key to the storefront's origin in Geoapify. Address searches are sent to
 Geoapify; suggestions do not guarantee deliverability.
 
-`SQUARE_PAYMENTS_ENV=sandbox` takes test payments (with `SQUARE_TOKEN`) while
-the catalog stays live. Never buy a real shipping label for a test order.
+`SQUARE_PAYMENTS_ENV=sandbox` with `SQUARE_PAYMENTS_TOKEN` takes test payments
+while the production catalog stays live. Never buy a real shipping label for a
+test order.
 
 ## Database repositories and handlers
 

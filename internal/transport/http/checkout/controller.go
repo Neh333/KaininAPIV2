@@ -152,9 +152,11 @@ func (h *Controller) Checkout(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var failure *create_checkout.Failure
 		if errors.As(err, &failure) {
-			switch failure.StatusCode {
-			case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusPaymentRequired, http.StatusConflict:
-				w.Header().Set("X-Checkout-Outcome", "not-charged")
+			if !failure.MayHaveCharged {
+				switch failure.StatusCode {
+				case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusPaymentRequired, http.StatusConflict:
+					w.Header().Set("X-Checkout-Outcome", "not-charged")
+				}
 			}
 			if failure.StatusCode >= http.StatusInternalServerError || failure.StatusCode == http.StatusPaymentRequired {
 				logrus.WithError(failure.Err).Error("Checkout failed")
@@ -299,8 +301,8 @@ func validateCheckoutAddress(address *CheckoutAddress) error {
 	if address.AddressLine1 == "" || address.City == "" || address.ZipCode == "" {
 		return errors.New("street address, city, and postal code are required")
 	}
-	if len(address.Country) != 2 {
-		return errors.New("country must be a two-letter ISO country code")
+	if address.Country != "US" {
+		return errors.New("shipping is only available in the United States")
 	}
 	return nil
 }

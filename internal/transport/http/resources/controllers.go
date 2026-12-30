@@ -77,10 +77,15 @@ func currentUser(ctx context.Context, db *gorm.DB) (model.User, error) {
 		return model.User{}, huma.Error401Unauthorized("Authentication required")
 	}
 
+	return EnsureApplicationUser(ctx, db, sessionContainer.GetUserID())
+}
+
+// EnsureApplicationUser loads or provisions the store account for a SuperTokens user.
+func EnsureApplicationUser(ctx context.Context, db *gorm.DB, supertokensUserID string) (model.User, error) {
 	user, err := repositories.NewUserReadRepository(db).
-		FindBySuperTokensUserID(ctx, sessionContainer.GetUserID())
+		FindBySuperTokensUserID(ctx, supertokensUserID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return provisionApplicationUser(ctx, db, sessionContainer.GetUserID())
+		return provisionApplicationUser(ctx, db, supertokensUserID)
 	}
 	if err != nil {
 		return model.User{}, huma.Error500InternalServerError("Could not load the current user", err)

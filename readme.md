@@ -72,10 +72,14 @@ account when both are present. Adding checks live Square inventory.
 `GET /api/products/{id}/variants` lists a product's variations with option names,
 and `GET /api/products/{id}/images` lists all its Square photos.
 
-The `GET /api/users/me` endpoint provisions a basic non-admin application user
-from the authenticated SuperTokens identity on first access. It never links
-accounts solely by matching email. Login-method records and newsletter
-verification tokens are not exposed through CRUD routes.
+Before creating a session for email/password or third-party sign-up or sign-in,
+the API provisions a basic non-admin application user from the SuperTokens
+identity if one does not already exist. `GET /api/users/me` also provisions
+missing users for existing sessions. Accounts are never linked solely by
+matching email. If provisioning fails, no session is issued; the SuperTokens
+account may already exist, so signing in again retries provisioning. Existing
+email conflicts require support rather than automatic linking. Login-method
+records and newsletter verification tokens are not exposed through CRUD routes.
 
 `GET /api/login-methods/me` returns safe sign-in method details for the
 authenticated user only. There are no general login-method routes, and

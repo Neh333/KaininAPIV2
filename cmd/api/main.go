@@ -38,6 +38,7 @@ import (
 	"github.com/supertokens/supertokens-golang/recipe/emailpassword"
 	"github.com/supertokens/supertokens-golang/recipe/multitenancy"
 	"github.com/supertokens/supertokens-golang/recipe/session"
+	"github.com/supertokens/supertokens-golang/recipe/session/sessmodels"
 	"github.com/supertokens/supertokens-golang/recipe/thirdparty"
 	"github.com/supertokens/supertokens-golang/supertokens"
 	"gorm.io/driver/sqlserver"
@@ -51,10 +52,6 @@ func main() {
 	if err != nil {
 		logrus.WithError(err).Fatal("Failed to load config")
 	}
-	if err := initializeSuperTokens(serverConfig); err != nil {
-		logrus.WithError(err).Fatal("Failed to initialize SuperTokens")
-	}
-
 	db, err := gorm.Open(sqlserver.Open(os.Getenv("MONSTER_DB_CONNECTION_STRING")), &gorm.Config{})
 	if err != nil {
 		logrus.WithError(err).Fatal("Failed to connect to SQL Server")
@@ -65,6 +62,10 @@ func main() {
 	}
 	defer sqlDB.Close()
 	logrus.Info("Successfully connected to SQL Server")
+
+	if err := initializeSuperTokens(serverConfig, db); err != nil {
+		logrus.WithError(err).Fatal("Failed to initialize SuperTokens")
+	}
 
 	sqClient, err := newSquareClient(serverConfig.Env, serverConfig.SquareToken)
 	if err != nil {
@@ -185,7 +186,7 @@ func squareSettingsForEnv(env config.EnvType) (string, error) {
 	}
 }
 
-func initializeSuperTokens(cfg config.ConfigSchema) error {
+func initializeSuperTokens(cfg config.ConfigSchema, db *gorm.DB) error {
 	required := []struct {
 		name  string
 		value string
@@ -226,9 +227,33 @@ func initializeSuperTokens(cfg config.ConfigSchema) error {
 			emailpassword.Init(nil),
 			multitenancy.Init(nil),
 			thirdparty.Init(nil),
-			session.Init(nil),
+			session.Init(&sessmodels.TypeInput{Override: &sessmodels.OverrideStruct{
+				Functions: provisionUserBeforeSession(func(ctx context.Context, userID string) error {
+					_, err := resources.EnsureApplicationUser(ctx, db, userID)
+					return err
+				}),
+			}}),
 		},
 	})
+}
+
+func provisionUserBeforeSession(ensureUser func(context.Context, string) error) func(sessmodels.RecipeInterface) sessmodels.RecipeInterface {
+	return func(original sessmodels.RecipeInterface) sessmodels.RecipeInterface {
+		createSession := *original.CreateNewSession
+		wrapped := func(userID string, accessTokenPayload, sessionData map[string]interface{}, disableAntiCSRF *bool, tenantID string, userContext supertokens.UserContext) (sessmodels.SessionContainer, error) {
+			ctx := context.Background()
+			if req := supertokens.GetRequestFromUserContext(userContext); req != nil {
+				ctx = req.Context()
+			}
+			if err := ensureUser(ctx, userID); err != nil {
+				logrus.WithError(err).Error("Failed to provision application user before creating session")
+				return nil, errors.New("Unable to create the store account; please try signing in again or contact support")
+			}
+			return createSession(userID, accessTokenPayload, sessionData, disableAntiCSRF, tenantID, userContext)
+		}
+		original.CreateNewSession = &wrapped
+		return original
+	}
 }
 
 func corsMiddleware(next http.Handler, allowedOrigins []string) http.Handler {

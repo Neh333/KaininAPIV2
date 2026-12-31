@@ -176,6 +176,8 @@ customer address and the selected EasyPost shipment's destination country.
 Shipping quotes require the recipient's name and use EasyPost delivery verification. An unverified address
 returns HTTP 422; the shopper may confirm it and retry with
 `allowUnverified: true`. Verification service failures do not allow bypass.
+The recipient phone number is optional unless EasyPost explicitly reports it
+as required, in which case shipping rates return a phone-specific error.
 Configure `EASYPOST_API_KEY` on the API. For optional address suggestions, set
 `VITE_GEOAPIFY_API_KEY` when building the storefront and restrict that browser
 key to the storefront's origin in Geoapify. Address searches are sent to

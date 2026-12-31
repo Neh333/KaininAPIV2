@@ -102,27 +102,48 @@ func (h *Controller) squareConfig(ctx context.Context) (ConfigResponse, error) {
 		return ConfigResponse{}, errors.New("Square client is not configured")
 	}
 
-	token, err := h.square.OAuth.RetrieveTokenStatus(ctx)
-	if err != nil {
-		return ConfigResponse{}, fmt.Errorf("read Square application ID: %w", err)
+	var applicationID, locationID string
+	var tokenErr, locationsErr error
+	var requests sync.WaitGroup
+	requests.Add(2)
+	go func() {
+		defer requests.Done()
+		token, err := h.square.OAuth.RetrieveTokenStatus(ctx)
+		if err != nil {
+			tokenErr = err
+			return
+		}
+		if token.ClientID != nil {
+			applicationID = *token.ClientID
+		}
+	}()
+	go func() {
+		defer requests.Done()
+		locations, err := h.square.Locations.List(ctx)
+		if err != nil {
+			locationsErr = err
+			return
+		}
+		for _, location := range locations.Locations {
+			if location.ID != nil && location.Status != nil && *location.Status == "ACTIVE" {
+				locationID = *location.ID
+				break
+			}
+		}
+	}()
+	requests.Wait()
+	if tokenErr != nil {
+		return ConfigResponse{}, fmt.Errorf("read Square application ID: %w", tokenErr)
 	}
-	locations, err := h.square.Locations.List(ctx)
-	if err != nil {
-		return ConfigResponse{}, fmt.Errorf("list Square locations: %w", err)
+	if locationsErr != nil {
+		return ConfigResponse{}, fmt.Errorf("list Square locations: %w", locationsErr)
 	}
 	config := ConfigResponse{Environment: "production"}
 	if h.sandbox {
 		config.Environment = "sandbox"
 	}
-	if token.ClientID != nil {
-		config.ApplicationID = *token.ClientID
-	}
-	for _, location := range locations.Locations {
-		if location.ID != nil && location.Status != nil && *location.Status == "ACTIVE" {
-			config.LocationID = *location.ID
-			break
-		}
-	}
+	config.ApplicationID = applicationID
+	config.LocationID = locationID
 	if config.ApplicationID == "" || config.LocationID == "" {
 		return ConfigResponse{}, errors.New("Square returned no application ID or active location")
 	}
@@ -284,6 +305,10 @@ func (h *Controller) GetShippingRates(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, get_shipping_rates_by_address.ErrShippingNotConfigured) {
 			logrus.Error("Shipping service is not configured")
 			http.Error(w, "Shipping is not configured. Please contact the store.", http.StatusServiceUnavailable)
+			return
+		}
+		if errors.Is(err, get_shipping_rates_by_address.ErrDestinationPhoneRequired) {
+			http.Error(w, "The shipping provider requires a phone number for this address. Enter a phone number and try again.", http.StatusBadRequest)
 			return
 		}
 		logrus.WithError(err).Error("Failed to get checkout shipping rates")

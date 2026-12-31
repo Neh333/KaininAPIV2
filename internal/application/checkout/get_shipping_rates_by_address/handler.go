@@ -19,8 +19,9 @@ type Handler struct {
 }
 
 var (
-	ErrAddressUnverified     = errors.New("shipping address could not be verified")
-	ErrShippingNotConfigured = errors.New("shipping service is not configured")
+	ErrAddressUnverified        = errors.New("shipping address could not be verified")
+	ErrDestinationPhoneRequired = errors.New("shipping destination phone is required")
+	ErrShippingNotConfigured    = errors.New("shipping service is not configured")
 )
 
 type Config struct {
@@ -120,6 +121,7 @@ func (h *Handler) Handle(ctx context.Context, query *Query) (Result, error) {
 	}
 
 	length, width, height, weight := mediumParcelDimensions(totalQuantity)
+	fromAddress := easypostOriginAddress()
 	shipment, err := easyPost.CreateShipmentWithContext(ctx, &easypost.Shipment{
 		ToAddress: &easypost.Address{
 			Name:    recipientName,
@@ -131,7 +133,7 @@ func (h *Handler) Handle(ctx context.Context, query *Query) (Result, error) {
 			Country: toAddress.Country,
 			Phone:   toAddress.Phone,
 		},
-		FromAddress: easypostOriginAddress(),
+		FromAddress: fromAddress,
 		Parcel: &easypost.Parcel{
 			Length: length,
 			Width:  width,
@@ -140,6 +142,10 @@ func (h *Handler) Handle(ctx context.Context, query *Query) (Result, error) {
 		},
 	})
 	if err != nil {
+		if strings.TrimSpace(query.Address.Phone) == "" &&
+			destinationPhoneRequired(err, strings.TrimSpace(fromAddress.Phone) != "") {
+			return Result{}, fmt.Errorf("%w: %w", ErrDestinationPhoneRequired, err)
+		}
 		return Result{}, fmt.Errorf("create EasyPost shipment: %w", err)
 	}
 	if shipment == nil || shipment.ID == "" {
@@ -162,6 +168,31 @@ func (h *Handler) Handle(ctx context.Context, query *Query) (Result, error) {
 		})
 	}
 	return Result{ShippingOptions: options}, nil
+}
+
+func destinationPhoneRequired(err error, senderHasPhone bool) bool {
+	var apiErr *easypost.APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != "PARAMETER.REQUIRED" ||
+		(apiErr.StatusCode != 400 && apiErr.StatusCode != 422) {
+		return false
+	}
+	fields, ok := apiErr.Errors.([]interface{})
+	if !ok {
+		return false
+	}
+	for _, field := range fields {
+		fieldErr, ok := field.(*easypost.FieldError)
+		if !ok || fieldErr == nil {
+			continue
+		}
+		name := strings.ToLower(strings.TrimSpace(fieldErr.Field))
+		name = strings.ReplaceAll(name, "[", ".")
+		name = strings.ReplaceAll(name, "]", "")
+		if name == "to_address.phone" || name == "shipment.to_address.phone" || (name == "phone" && senderHasPhone) {
+			return true
+		}
+	}
+	return false
 }
 
 func ValidRecipientName(name string) bool {

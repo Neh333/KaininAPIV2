@@ -43,7 +43,7 @@ func RegisterRoutes(router chi.Router, db *gorm.DB, squareClient *squareclient.C
 		store:   store, enabled: enabled,
 		identify: func(ctx context.Context) (int64, error) { return resources.CurrentUserID(ctx, db) },
 	}
-	admin := router.With(middlewares.RequireAdmin(repositories.NewUserReadRepository(db)))
+	admin := router.With(middlewares.RequireOrderStaff(repositories.NewUserReadRepository(db)))
 	admin.Get("/api/admin/refund-requests/{requestID}/refund", h.get)
 	admin.Post("/api/admin/refund-requests/{requestID}/refund", h.process)
 }

@@ -29,7 +29,6 @@ func newUser(db *gorm.DB, opts ...gen.DOOption) user {
 	_user.Email = field.NewString(tableName, "Email")
 	_user.FirstName = field.NewString(tableName, "FirstName")
 	_user.LastName = field.NewString(tableName, "LastName")
-	_user.IsAdmin = field.NewBool(tableName, "IsAdmin")
 	_user.PhoneNumber = field.NewString(tableName, "PhoneNumber")
 	_user.CreatedAt = field.NewTime(tableName, "CreatedAt")
 	_user.RoleID = field.NewInt64(tableName, "RoleID")
@@ -51,7 +50,6 @@ type user struct {
 	Email             field.String
 	FirstName         field.String
 	LastName          field.String
-	IsAdmin           field.Bool
 	PhoneNumber       field.String
 	CreatedAt         field.Time
 	RoleID            field.Int64
@@ -79,7 +77,6 @@ func (u *user) updateTableName(table string) *user {
 	u.Email = field.NewString(table, "Email")
 	u.FirstName = field.NewString(table, "FirstName")
 	u.LastName = field.NewString(table, "LastName")
-	u.IsAdmin = field.NewBool(table, "IsAdmin")
 	u.PhoneNumber = field.NewString(table, "PhoneNumber")
 	u.CreatedAt = field.NewTime(table, "CreatedAt")
 	u.RoleID = field.NewInt64(table, "RoleID")
@@ -116,7 +113,6 @@ func (u *user) fillFieldMap() {
 	u.fieldMap["Email"] = u.Email
 	u.fieldMap["FirstName"] = u.FirstName
 	u.fieldMap["LastName"] = u.LastName
-	u.fieldMap["IsAdmin"] = u.IsAdmin
 	u.fieldMap["PhoneNumber"] = u.PhoneNumber
 	u.fieldMap["CreatedAt"] = u.CreatedAt
 	u.fieldMap["RoleID"] = u.RoleID

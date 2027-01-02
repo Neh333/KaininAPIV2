@@ -51,7 +51,7 @@ func (c *storeConn) QueryContext(_ context.Context, query string, args []driver.
 	case strings.Contains(query, `"OrderStatus"`):
 		return &storeRows{columns: []string{"OrderStatusID", "OrderStatusName"}, values: [][]driver.Value{{int64(2), c.connector.status}}}, nil
 	case strings.Contains(query, `"users"`):
-		return &storeRows{columns: []string{"UserID", "IsAdmin", "supertokens_user_id"}, values: [][]driver.Value{{int64(7), false, "shopper"}}}, nil
+		return &storeRows{columns: []string{"UserID", "RoleID", "supertokens_user_id"}, values: [][]driver.Value{{int64(7), int64(1), "shopper"}}}, nil
 	case strings.Contains(query, `INSERT INTO "RefundRequests"`):
 		c.connector.inserts++
 		if c.connector.duplicate {

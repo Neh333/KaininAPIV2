@@ -232,7 +232,7 @@ func (h *Controller) requireAdmin(ctx context.Context) error {
 	if err != nil {
 		return huma.Error500InternalServerError("Could not load the authenticated user", err)
 	}
-	if !user.IsAdmin {
+	if !user.RoleID.IsAdmin() {
 		return huma.Error403Forbidden("Administrator access required")
 	}
 	return nil

@@ -307,8 +307,8 @@ func roleUpdates(value RoleRequest) map[string]any {
 func userResponse(value model.User) UserResponse {
 	return UserResponse{
 		UserID: value.UserID, Email: value.Email, FirstName: value.FirstName,
-		LastName: value.LastName, IsAdmin: value.IsAdmin, PhoneNumber: value.PhoneNumber,
-		CreatedAt: value.CreatedAt, RoleID: value.RoleID, SignupMethod: value.SignupMethod,
+		LastName: value.LastName, IsAdmin: value.RoleID.IsAdmin(), PhoneNumber: value.PhoneNumber,
+		CreatedAt: value.CreatedAt, RoleID: int64(value.RoleID), SignupMethod: value.SignupMethod,
 	}
 }
 

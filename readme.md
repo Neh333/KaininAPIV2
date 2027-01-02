@@ -63,7 +63,13 @@ The active REST resources include bags, bag items, option types and values,
 orders and order items, order statuses, products and product variations,
 product options, roles, newsletter subscriptions, and the current user profile.
 Catalog reads are public. Bag operations are restricted to the signed-in user,
-except the `/api/bagitems` routes; admin-only writes require `User.IsAdmin`.
+except the `/api/bagitems` routes; admin-only writes require the Admin role.
+
+Authorization uses `users.RoleID`, matching the `roles` table: 1 = Customer,
+2 = Admin, 3 = Fulfillment (see `model.UserRole`; keep these IDs stable). New
+accounts are Customers. Fulfillment can view all orders and tracking and handle
+refunds through the `/api/admin` routes, with no other admin access. The
+`isAdmin` response field is derived from the role.
 
 Shoppers use `GET /api/bagitems`, `POST /api/bagitems/add` and
 `DELETE /api/bagitems/remove`. The bag belongs to the signed-in user, or for a
@@ -110,8 +116,8 @@ the shopper's bag, and `POST /api/checkout` takes payment. The order is saved as
 `Pending` before the charge and marked `Paid` after it. `OrderStatus` must
 contain both names.
 
-Administrators (`User.IsAdmin`) can open the order overview at
-`/admin/orders`. `GET /api/admin/orders` is administrator-only and returns
+Admin and Fulfillment users can open the order overview at
+`/admin/orders`. `GET /api/admin/orders` is limited to those roles and returns
 orders in pages of 25, using the `offset` query parameter. Product names and
 SKUs come from the current catalog rather than historical snapshots. This
 overview does not yet support buying labels or payment recovery. Checkout does

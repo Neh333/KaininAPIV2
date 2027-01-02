@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/neh333/KaininAPIV2/internal/model"
 	"github.com/supertokens/supertokens-golang/recipe/session/sessmodels"
 	"gorm.io/driver/sqlserver"
 	"gorm.io/gorm"
@@ -75,18 +76,23 @@ func TestListReportsDatabaseErrors(t *testing.T) {
 	}
 }
 
-func TestAdminOrdersRejectsNonAdmin(t *testing.T) {
-	db := testDB(t)
+func TestAdminOrdersAccessByRole(t *testing.T) {
 	router := chi.NewRouter()
-	RegisterRoutes(router, db)
-	request := httptest.NewRequest(http.MethodGet, "/api/admin/orders", nil)
-	request = request.WithContext(context.WithValue(request.Context(), sessmodels.SessionContext, &sessmodels.TypeSessionContainer{
-		GetUserID: func() string { return "non-admin" },
-	}))
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, request)
-	if response.Code != http.StatusForbidden {
-		t.Fatalf("got status %d, want %d", response.Code, http.StatusForbidden)
+	RegisterRoutes(router, testDB(t))
+	for userID, want := range map[string]int{
+		"customer":    http.StatusForbidden,
+		"admin":       http.StatusOK,
+		"fulfillment": http.StatusOK,
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/api/admin/orders", nil)
+		request = request.WithContext(context.WithValue(request.Context(), sessmodels.SessionContext, &sessmodels.TypeSessionContainer{
+			GetUserID: func() string { return userID },
+		}))
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != want {
+			t.Errorf("%s: got status %d, want %d", userID, response.Code, want)
+		}
 	}
 }
 
@@ -119,10 +125,11 @@ func (testConn) Prepare(string) (driver.Stmt, error)               { return nil,
 func (testConn) Close() error                                      { return nil }
 func (testConn) Begin() (driver.Tx, error)                         { return nil, errors.New("unexpected transaction") }
 
-func (testConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
+func (testConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	switch {
 	case strings.Contains(strings.ToLower(query), `"users"`):
-		return &testRows{columns: []string{"UserID", "IsAdmin", "supertokens_user_id"}, values: [][]driver.Value{{int64(1), false, "non-admin"}}}, nil
+		roles := map[any]model.UserRole{"customer": model.UserRoleCustomer, "admin": model.UserRoleAdmin, "fulfillment": model.UserRoleFulfillment}
+		return &testRows{columns: []string{"UserID", "RoleID"}, values: [][]driver.Value{{int64(1), int64(roles[args[0].Value])}}}, nil
 	case strings.Contains(query, "Orders AS o"):
 		values := make([][]driver.Value, 0, pageSize+1)
 		for i := pageSize + 1; i > 0; i-- {

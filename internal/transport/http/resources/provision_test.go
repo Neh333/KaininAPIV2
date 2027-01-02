@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neh333/KaininAPIV2/internal/model"
 	"github.com/supertokens/supertokens-golang/recipe/emailpassword"
 	"github.com/supertokens/supertokens-golang/recipe/emailpassword/epmodels"
 	"github.com/supertokens/supertokens-golang/recipe/session"
@@ -22,6 +23,7 @@ import (
 type userConnector struct {
 	inserted bool
 	args     []driver.NamedValue
+	query    string
 }
 
 func (c *userConnector) Connect(context.Context) (driver.Conn, error) { return &userConn{c}, nil }
@@ -49,6 +51,7 @@ func (c *userConn) QueryContext(_ context.Context, query string, args []driver.N
 			return nil, errors.New("duplicate insert")
 		}
 		c.connector.inserted = true
+		c.connector.query = query
 		c.connector.args = args
 		return &userRows{columns: []string{"UserID"}, values: [][]driver.Value{{int64(42)}}}, nil
 	default:
@@ -127,18 +130,21 @@ func TestEnsureApplicationUserForSignInMethods(t *testing.T) {
 				t.Fatal(err)
 			}
 			user, err := EnsureApplicationUser(context.Background(), db, tt.id)
-			if err != nil || user.UserID != 42 || user.IsAdmin {
+			if err != nil || user.UserID != 42 || user.RoleID != model.UserRoleCustomer {
 				t.Fatalf("provisioned user = %+v, error = %v", user, err)
 			}
 			found := map[any]bool{}
 			for _, arg := range connector.args {
 				switch value := arg.Value.(type) {
-				case string, bool:
+				case string, int64:
 					found[value] = true
 				}
 			}
-			if !connector.inserted || !found[tt.id] || !found[tt.email] || !found[tt.method] || !found[false] {
+			if !connector.inserted || !found[tt.id] || !found[tt.email] || !found[tt.method] || !found[int64(model.UserRoleCustomer)] {
 				t.Fatalf("missing account details in insert: %v", connector.args)
+			}
+			if strings.Contains(connector.query, "IsAdmin") {
+				t.Fatalf("insert uses the dropped IsAdmin column: %s", connector.query)
 			}
 			if _, err := EnsureApplicationUser(context.Background(), db, tt.id); err != nil {
 				t.Fatalf("repeated provisioning failed: %v", err)

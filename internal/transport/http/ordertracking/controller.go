@@ -81,9 +81,9 @@ func RegisterRoutes(router chi.Router, db *gorm.DB, client *easypost.Client, web
 	}
 	router.Get("/api/orders/{orderID}/tracking", h.own)
 	router.Get("/api/orders/{orderID}/tracking/history", h.ownHistory)
-	router.With(middlewares.RequireAdmin(repositories.NewUserReadRepository(db))).
+	router.With(middlewares.RequireOrderStaff(repositories.NewUserReadRepository(db))).
 		Get("/api/admin/orders/{orderID}/tracking", h.admin)
-	router.With(middlewares.RequireAdmin(repositories.NewUserReadRepository(db))).
+	router.With(middlewares.RequireOrderStaff(repositories.NewUserReadRepository(db))).
 		Get("/api/admin/orders/{orderID}/tracking/history", h.adminHistory)
 }
 

@@ -10,7 +10,8 @@ import (
 	"gorm.io/gorm"
 )
 
-func RequireAdmin(userRepo *repositories.UserReadRepository) Middleware {
+// RequireOrderStaff allows the Admin and Fulfillment roles.
+func RequireOrderStaff(userRepo *repositories.UserReadRepository) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			sessionContainer := session.GetSessionFromRequestContext(r.Context())
@@ -32,8 +33,8 @@ func RequireAdmin(userRepo *repositories.UserReadRepository) Middleware {
 				http.Error(w, "Unable to load user", http.StatusInternalServerError)
 				return
 			}
-			if !user.IsAdmin {
-				http.Error(w, "Administrator access required", http.StatusForbidden)
+			if !user.RoleID.IsOrderStaff() {
+				http.Error(w, "Administrator or fulfillment access required", http.StatusForbidden)
 				return
 			}
 

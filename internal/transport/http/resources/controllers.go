@@ -118,7 +118,7 @@ func provisionApplicationUser(ctx context.Context, db *gorm.DB, supertokensUserI
 	}
 
 	user := model.User{
-		Email: email, IsAdmin: false, CreatedAt: time.Now().UTC(),
+		Email: email, RoleID: model.UserRoleCustomer, CreatedAt: time.Now().UTC(),
 		SignupMethod: signupMethod, SupertokensUserID: supertokensUserID,
 	}
 	userRepository := repositories.NewUserWriteRepository(db)
@@ -145,10 +145,10 @@ func authorize(ctx context.Context, db *gorm.DB, level accessLevel) (int64, erro
 	if err != nil {
 		return 0, err
 	}
-	if level == ownerOrAdminAccess && user.IsAdmin {
+	if level == ownerOrAdminAccess && user.RoleID.IsAdmin() {
 		return 0, nil
 	}
-	if level == adminAccess && !user.IsAdmin {
+	if level == adminAccess && !user.RoleID.IsAdmin() {
 		return 0, huma.Error403Forbidden("Administrator access required")
 	}
 	return user.UserID, nil

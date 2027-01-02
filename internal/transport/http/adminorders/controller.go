@@ -48,7 +48,7 @@ func RegisterRoutes(router chi.Router, db *gorm.DB) {
 	controller := &Controller{list: func(ctx context.Context, offset int) (page, error) {
 		return listOrders(ctx, db, offset)
 	}}
-	router.With(middlewares.RequireAdmin(repositories.NewUserReadRepository(db))).
+	router.With(middlewares.RequireOrderStaff(repositories.NewUserReadRepository(db))).
 		Get("/api/admin/orders", controller.List)
 }
 

@@ -158,10 +158,9 @@ type User struct {
 	Email                   string    `gorm:"column:Email"`
 	FirstName               string    `gorm:"column:FirstName"`
 	LastName                string    `gorm:"column:LastName"`
-	IsAdmin                 bool      `gorm:"column:IsAdmin"`
 	PhoneNumber             string    `gorm:"column:PhoneNumber"`
 	CreatedAt               time.Time `gorm:"column:CreatedAt"`
-	RoleID                  int64     `gorm:"column:RoleID"`
+	RoleID                  UserRole  `gorm:"column:RoleID"`
 	SignupMethod            string    `gorm:"column:SignupMethod"`
 	PhoneVerified           bool      `gorm:"column:PhoneVerified"`
 	LastLogin               time.Time `gorm:"column:LastLogin"`

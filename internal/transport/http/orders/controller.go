@@ -33,7 +33,7 @@ func RegisterRoutes(router chi.Router, db *gorm.DB) {
 		userRepo: repositories.NewUserReadRepository(db),
 	}
 
-	requireAdmin := middlewares.RequireAdmin(controller.userRepo)
+	requireAdmin := middlewares.RequireOrderStaff(controller.userRepo)
 	router.With(requireAdmin).Get("/api/admin/orders", controller.GetAllPendingOrders)
 	router.Get("/api/orderHistory/{userID}", controller.GetUserOrderHistory)
 	router.Get("/api/orders/inTransit/{userID}", controller.GetUserInTransitOrders)

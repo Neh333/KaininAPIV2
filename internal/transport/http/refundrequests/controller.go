@@ -71,7 +71,7 @@ func RegisterRoutes(router chi.Router, db *gorm.DB) {
 	}
 	router.Get("/api/refund-requests", h.listOwn)
 	router.Post("/api/refund-requests", h.create)
-	admin := router.With(middlewares.RequireAdmin(repositories.NewUserReadRepository(db)))
+	admin := router.With(middlewares.RequireOrderStaff(repositories.NewUserReadRepository(db)))
 	admin.Get("/api/admin/refund-requests", h.listAdmin)
 	admin.Post("/api/admin/refund-requests/{requestID}/close", h.close)
 }
